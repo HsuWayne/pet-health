@@ -1,15 +1,67 @@
 @import "tailwindcss";
+@import "tw-animate-css";
 @import "./styles/tokens.css";
 
-html {
-  color-scheme: light;
-  -webkit-text-size-adjust: 100%;
+:root {
+  --radius: 12px;
+  --background: #FFF7ED;
+  --foreground: #1C1917;
+  --card: #FFFFFF;
+  --card-foreground: #1C1917;
+  --popover: #FFFFFF;
+  --popover-foreground: #1C1917;
+  --primary: #F97316;
+  --primary-foreground: #431407;
+  --secondary: #FFEDD5;
+  --secondary-foreground: #9A3412;
+  --muted: #F5F0E8;
+  --muted-foreground: #78716C;
+  --accent: #FFEDD5;
+  --accent-foreground: #9A3412;
+  --destructive: #DC2626;
+  --border: #FED7AA;
+  --input: #E7E5E4;
+  --ring: #F97316;
 }
 
-body {
-  @apply bg-background text-foreground font-sans antialiased;
-  overscroll-behavior-y: none;
-  touch-action: manipulation;
+@theme inline {
+  --radius-sm: calc(var(--radius) - 4px);
+  --radius-md: calc(var(--radius) - 2px);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) + 4px);
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+}
+
+@layer base {
+  * {
+    @apply border-border outline-ring/50;
+  }
+  html {
+    color-scheme: light;
+    -webkit-text-size-adjust: 100%;
+  }
+  body {
+    @apply bg-background text-foreground font-sans antialiased;
+    overscroll-behavior-y: none;
+    touch-action: manipulation;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {
