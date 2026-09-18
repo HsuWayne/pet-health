@@ -29,7 +29,7 @@ export function BottomNav() {
               end={to === "/"}
               className={({ isActive }) =>
                 `flex h-full min-w-11 cursor-pointer flex-col items-center justify-center gap-0.5 text-[11px] font-semibold transition-colors ${
-                  isActive ? "text-primary" : "text-muted-foreground"
+                  isActive ? "text-primary-strong" : "text-muted-foreground"
                 }`
               }
             >
