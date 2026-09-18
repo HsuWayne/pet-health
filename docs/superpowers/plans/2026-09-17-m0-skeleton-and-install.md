@@ -8,7 +8,7 @@
 
 **Tech Stack:**(2026-09-17 npm 最新版,計畫以此為準)vite 8.3、@vitejs/plugin-react 6.1、react 19.3、react-router 8.4、typescript 5.x、tailwindcss 4.3 + @tailwindcss/vite 4.3、shadcn(CLI 最新)、lucide-react 1.47、dexie 4.4 + dexie-react-hooks 4.4、vite-plugin-pwa 1.3、vitest 5.0 + fake-indexeddb 6.2、@playwright/test 1.63、wrangler 4.133、@fontsource-variable/nunito-sans 5.3、@fontsource/varela-round 5.3。Node 24.14、npm 11.11(本機已裝)。
 
-**Spec:** `狗狗健康記錄App-規劃文件-v3.md`(第 3.3 技術棧、第 4 章 iOS 能力邊界、第 5 章架構、第 6 章資料模型、第 9 章 M0 驗收、第 10 章部署)。設計規範:`design-system/pet-health/MASTER.md`。
+**Spec:** `docs/specs/狗狗健康記錄App-規劃文件-v3.md`(第 3.3 技術棧、第 4 章 iOS 能力邊界、第 5 章架構、第 6 章資料模型、第 9 章 M0 驗收、第 10 章部署)。設計規範:`design-system/pet-health/MASTER.md`。
 
 ## Global Constraints
 
@@ -83,7 +83,7 @@
 ## 檔案結構(M0 完成時)
 
 ```
-Pet_health_record/                    ← git repo 根目錄(現有規劃文件與 design-system/ 留在原位)
+Pet_health_record/                    ← git repo 根目錄(規劃文件已歸檔到 docs/specs/,design-system/ 留在原位)
   package.json
   vite.config.ts
   tsconfig.json                       ← 單一 tsconfig,含 src、tests 與各設定檔
@@ -1537,7 +1537,7 @@ Expected: 最後一行印出 `https://pet-health.<帳號>.workers.dev`。用電�
 ```markdown
 # pet-health
 
-寵物健康記錄 PWA。規劃文件:`狗狗健康記錄App-規劃文件-v3.md`;設計規範:`design-system/pet-health/MASTER.md`;實作計畫:`docs/superpowers/plans/`。
+寵物健康記錄 PWA。規劃文件:`docs/specs/狗狗健康記錄App-規劃文件-v3.md`;設計規範:`design-system/pet-health/MASTER.md`;實作計畫:`docs/superpowers/plans/`。
 
 ## 指令
 - `npm run dev` 開發;`npm run typecheck`、`npm run test`、`npm run build` 三者過了才 commit;`npm run test:e2e` 跑 Playwright(會先 build);`npm run deploy` 部署到 Cloudflare Workers。
@@ -1563,7 +1563,7 @@ Vite 8、React 19、TypeScript 5、Tailwind v4(`@theme` token 在 `src/styles/to
 
 家用寵物健康記錄 PWA(貓狗通用、多寵物)。iPhone Safari 開啟後「加入主畫面」即可離線使用。
 
-- 規劃:`狗狗健康記錄App-規劃文件-v3.md`
+- 規劃:`docs/specs/狗狗健康記錄App-規劃文件-v3.md`
 - 開發:`npm install` → `npm run dev`
 - 檢查:`npm run typecheck && npm run test && npm run build`
 - 部署:`npm run deploy`(需先 `npx wrangler login`)

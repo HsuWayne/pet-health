@@ -1,6 +1,6 @@
 # pet-health
 
-寵物健康記錄 PWA。規劃文件:`狗狗健康記錄App-規劃文件-v3.md`;設計規範:`design-system/pet-health/MASTER.md`;實作計畫:`docs/superpowers/plans/`。
+寵物健康記錄 PWA。規劃文件:`docs/specs/狗狗健康記錄App-規劃文件-v3.md`;設計規範:`design-system/pet-health/MASTER.md`;實作計畫:`docs/superpowers/plans/`。
 
 ## 指令
 - `npm run dev` 開發;`npm run typecheck`、`npm run test`、`npm run build` 三者過了才 commit;`npm run test:e2e` 跑 Playwright(會先 build);`npm run deploy` 部署到 Cloudflare Workers。

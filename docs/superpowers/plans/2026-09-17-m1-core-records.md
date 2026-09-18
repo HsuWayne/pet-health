@@ -8,7 +8,7 @@
 
 **Tech Stack:** 同 M0,另加 zod 4.6、react-hook-form 7.88 + @hookform/resolvers 5.9、date-fns 4.4、browser-image-compression 2.0、fflate 0.8。
 
-**Spec:** `狗狗健康記錄App-規劃文件-v3.md`(第 5.2 資訊架構、5.4 註冊表、第 6 章資料模型、第 8 章備份、第 9 章 M1 範圍與驗收)。設計規範:`design-system/pet-health/MASTER.md` 與 M0 計畫的「設計方向」節。
+**Spec:** `docs/specs/狗狗健康記錄App-規劃文件-v3.md`(第 5.2 資訊架構、5.4 註冊表、第 6 章資料模型、第 8 章備份、第 9 章 M1 範圍與驗收)。設計規範:`design-system/pet-health/MASTER.md` 與 M0 計畫的「設計方向」節。
 
 ## Global Constraints
 
