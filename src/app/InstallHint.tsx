@@ -12,6 +12,8 @@ export function InstallHint() {
     let cancelled = false;
     settingsRepo.get(SETTING_KEYS.installHintDismissed, false).then((dismissed) => {
       if (!cancelled && !dismissed) setVisible(true);
+    }).catch(() => {
+      if (!cancelled) setVisible(true);
     });
     return () => {
       cancelled = true;
@@ -36,7 +38,7 @@ export function InstallHint() {
           <SquarePlus size={18} aria-hidden="true" /> 2. 選「加入主畫面」
         </li>
       </ol>
-      <p className="mt-2 text-xs text-muted-foreground">加入後可離線使用,資料只存在這支手機。</p>
+      <p className="mt-2 text-xs text-muted-foreground">加入後可離線使用，資料只存在這支手機。</p>
       <Button variant="ghost" className="mt-2 h-11 px-3" onClick={dismiss}>
         知道了
       </Button>
