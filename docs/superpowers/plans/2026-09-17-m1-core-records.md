@@ -2509,7 +2509,7 @@ git commit -m "feat: add outing and vet_visit types and finalize the 11-type reg
 **Files:**
 - Create: `src/platform/camera.ts`
 - Create: `src/platform/imageCompress.ts`, `src/platform/imageCompress.test.ts`
-- Create: `src/hooks/usePhotoUrl.ts`
+- Create: `src/hooks/usePhotoUrl.ts`, `src/hooks/usePhotoCapture.ts`
 - Create: `src/components/PhotoThumb.tsx`, `src/components/PhotoViewer.tsx`, `src/components/PhotoPicker.tsx`
 
 **Interfaces:**
@@ -2520,6 +2520,7 @@ git commit -m "feat: add outing and vet_visit types and finalize the 11-type reg
   - `compressToJpeg(file: File, deps?): Promise<{ blob: Blob; width: number; height: number }>`
   - `readImageSize(blob): Promise<{ width; height }>`
   - `usePhotoUrl(photoId?: string): string | undefined`(object URL,自動 revoke)
+  - `usePhotoCapture(): { busy: boolean; capture(source: "camera" | "library"): Promise<string | null> }` — 選圖 → 壓縮 → 寫入 `photos` 表,回新照片 id;取消或失敗回 `null`(失敗時已 `toast.error`)。PhotoPicker 與 PetFormPage 都用它,不各自複製流程。
   - `<PhotoThumb photoId size? alt? onClick? />`
   - `<PhotoViewer photoId onClose />`(`photoId` 為 `undefined` 時不顯示)
   - `<PhotoPicker value: string[] onChange(ids) max? />` — **只呼叫 `onChange`,不刪資料庫裡的照片**;新增的照片已寫入 `photos` 表,由使用它的畫面在「取消 / 儲存」時決定要刪哪些(見 Task 8、9)。
@@ -2722,16 +2723,46 @@ export function PhotoViewer({ photoId, onClose }: PhotoViewerProps) {
 ```
 若 shadcn 產生的 `DialogContent` 沒有 `showCloseButton` prop(舊版樣板),移除該屬性並保留自訂關閉鈕即可(會多一個內建 × 也不影響功能)。
 
+`src/hooks/usePhotoCapture.ts`:
+```ts
+import { useState } from "react";
+import { toast } from "sonner";
+import { photoRepo } from "@/data/repos/photoRepo";
+import { pickImage } from "@/platform/camera";
+import { compressToJpeg } from "@/platform/imageCompress";
+
+/** Pick -> compress -> store. Resolves to the new photo id, or null when cancelled or failed. */
+export function usePhotoCapture() {
+  const [busy, setBusy] = useState(false);
+
+  async function capture(source: "camera" | "library"): Promise<string | null> {
+    const file = await pickImage(source);
+    if (!file) return null;
+    setBusy(true);
+    try {
+      const { blob, width, height } = await compressToJpeg(file);
+      const photo = await photoRepo.add(blob, width, height);
+      return photo.id;
+    } catch (err) {
+      console.error(err);
+      toast.error("照片處理失敗,請再試一次");
+      return null;
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return { busy, capture };
+}
+```
+
 `src/components/PhotoPicker.tsx`:
 ```tsx
 import { Camera, Images, LoaderCircle, X } from "lucide-react";
 import { useState } from "react";
-import { toast } from "sonner";
 import { PhotoThumb } from "@/components/PhotoThumb";
 import { PhotoViewer } from "@/components/PhotoViewer";
-import { photoRepo } from "@/data/repos/photoRepo";
-import { pickImage } from "@/platform/camera";
-import { compressToJpeg } from "@/platform/imageCompress";
+import { usePhotoCapture } from "@/hooks/usePhotoCapture";
 
 interface PhotoPickerProps {
   value: string[];
@@ -2740,24 +2771,13 @@ interface PhotoPickerProps {
 }
 
 export function PhotoPicker({ value, onChange, max = 4 }: PhotoPickerProps) {
-  const [busy, setBusy] = useState(false);
+  const { busy, capture } = usePhotoCapture();
   const [viewing, setViewing] = useState<string>();
   const full = value.length >= max;
 
   async function add(source: "camera" | "library") {
-    const file = await pickImage(source);
-    if (!file) return;
-    setBusy(true);
-    try {
-      const { blob, width, height } = await compressToJpeg(file);
-      const photo = await photoRepo.add(blob, width, height);
-      onChange([...value, photo.id]);
-    } catch (err) {
-      console.error(err);
-      toast.error("照片處理失敗,請再試一次");
-    } finally {
-      setBusy(false);
-    }
+    const id = await capture(source);
+    if (id) onChange([...value, id]);
   }
 
   const btn = "flex h-11 flex-1 cursor-pointer items-center justify-center gap-2 rounded-control border border-border bg-card text-sm font-semibold transition-colors active:bg-muted disabled:cursor-not-allowed disabled:opacity-50";
@@ -2826,7 +2846,7 @@ git commit -m "feat: add photo pipeline with camera picker, jpeg compression and
 - Create: `src/components/PetAvatar.tsx`, `src/components/PetSwitcher.tsx`, `src/components/ConfirmDialog.tsx`
 - Create: `src/pages/more/petForm.ts`, `src/pages/more/petForm.test.ts`
 - Create: `src/pages/more/PetsPage.tsx`, `src/pages/more/PetFormPage.tsx`
-- Modify: `src/pages/MorePage.tsx`, `src/app/router.tsx`
+- Modify: `src/pages/MorePage.tsx`, `src/app/router.tsx`, `src/app/AppShell.tsx`(Step 10 加 `Toaster`)
 - Create: `tests/e2e/pets.spec.ts`
 
 **Interfaces:**
@@ -3447,9 +3467,8 @@ import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
 import { petRepo } from "@/data/repos/petRepo";
 import { photoRepo } from "@/data/repos/photoRepo";
+import { usePhotoCapture } from "@/hooks/usePhotoCapture";
 import { SEX_LABEL, SPECIES_LABEL, ageText, daysSince, daysUntilAnniversary } from "@/domain/pet";
-import { pickImage } from "@/platform/camera";
-import { compressToJpeg } from "@/platform/imageCompress";
 import { EMPTY_PET_FORM, type PetFormValues, petFormSchema, toFormValues, toPetInput } from "./petForm";
 
 const input = "h-12 text-base";
@@ -3474,7 +3493,7 @@ export default function PetFormPage() {
   const chipHistory = useFieldArray({ control: form.control, name: "chipHistory" });
 
   const [photoId, setPhotoId] = useState<string>();
-  const [photoBusy, setPhotoBusy] = useState(false);
+  const { busy: photoBusy, capture } = usePhotoCapture();
   const [archiveOpen, setArchiveOpen] = useState(false);
   const addedPhotoIds = useRef<string[]>([]);
   const savedRef = useRef(false);
@@ -3497,20 +3516,10 @@ export default function PetFormPage() {
   );
 
   async function changePhoto(source: "camera" | "library") {
-    const file = await pickImage(source);
-    if (!file) return;
-    setPhotoBusy(true);
-    try {
-      const { blob, width, height } = await compressToJpeg(file);
-      const photo = await photoRepo.add(blob, width, height);
-      addedPhotoIds.current.push(photo.id);
-      setPhotoId(photo.id);
-    } catch (err) {
-      console.error(err);
-      toast.error("照片處理失敗,請再試一次");
-    } finally {
-      setPhotoBusy(false);
-    }
+    const id = await capture(source);
+    if (!id) return;
+    addedPhotoIds.current.push(id);
+    setPhotoId(id);
   }
 
   async function onSubmit(values: PetFormValues) {
@@ -5300,7 +5309,7 @@ git commit -m "feat: add calendar month view with category dots and filtered tim
 - Create: `tests/e2e/backup.spec.ts`
 
 **Interfaces:**
-- Consumes:`db`、`SCHEMA_VERSION`(Task 1)、`payloadSchemasByCode`(Task 2)、`settingsRepo` + `SETTING_KEYS.lastBackupAt`(M0)、`dayKey`、`timeLabel`、`nowIso`(Task 1 / 9)、`ConfirmDialog`(Task 8)。
+- Consumes:`db`、`SCHEMA_VERSION`(Task 1;`backupRepo` 再匯出給 UI 用)、`payloadSchemasByCode`(Task 2)、`settingsRepo` + `SETTING_KEYS.lastBackupAt`(M0)、`dayKey`、`timeLabel`、`nowIso`(Task 1 / 9)、`ConfirmDialog`(Task 8)。
 - Produces:
   - `petSchema`、`recordSchema`、`photoMetaSchema`、`settingSchema`、`manifestSchema`、`backupDataSchema`;型別 `BackupData`、`BackupManifest`、`PhotoMeta`
   - `packBackup(data: BackupData, photos: Map<string, Uint8Array>, exportedAt: string, schemaVersion: number): Uint8Array`
@@ -5745,6 +5754,9 @@ import { db } from "@/data/db";
 import type { Pet, PetRecord, Photo, Setting } from "@/data/types";
 import type { BackupData } from "@/domain/backup/schema";
 
+// UI reads the schema version through the repo, never from @/data/db directly.
+export { SCHEMA_VERSION } from "@/data/db";
+
 export const backupRepo = {
   /** Everything in the four tables; photos only if some pet or record still points at them. */
   async exportAll(): Promise<{ data: BackupData; photos: Map<string, Uint8Array> }> {
@@ -5838,8 +5850,7 @@ import { TopBar } from "@/app/TopBar";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
-import { SCHEMA_VERSION } from "@/data/db";
-import { backupRepo } from "@/data/repos/backupRepo";
+import { backupRepo, SCHEMA_VERSION } from "@/data/repos/backupRepo";
 import { SETTING_KEYS, settingsRepo } from "@/data/repos/settingsRepo";
 import { backupFileName, packBackup } from "@/domain/backup/pack";
 import type { BackupBundle } from "@/domain/backup/schema";
