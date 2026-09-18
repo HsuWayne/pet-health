@@ -25,6 +25,7 @@ describe("petRepo", () => {
 
   it("lists active pets in creation order and hides archived ones", async () => {
     const a = await petRepo.create({ ...base, name: "A" });
+    await new Promise((r) => setTimeout(r, 2)); // createdAt must differ for a deterministic order
     const b = await petRepo.create({ ...base, name: "B", species: "cat" });
     await petRepo.archive(a.id);
     expect((await petRepo.listActive()).map((p) => p.name)).toEqual(["B"]);
