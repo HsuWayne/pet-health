@@ -240,6 +240,7 @@ describe("petRepo", () => {
 
   it("lists active pets in creation order and hides archived ones", async () => {
     const a = await petRepo.create({ ...base, name: "A" });
+    await new Promise((r) => setTimeout(r, 2)); // createdAt must differ for a deterministic order
     const b = await petRepo.create({ ...base, name: "B", species: "cat" });
     await petRepo.archive(a.id);
     expect((await petRepo.listActive()).map((p) => p.name)).toEqual(["B"]);
@@ -1151,6 +1152,7 @@ export const weightType: RecordTypeDef<WeightPayload> = {
 `src/record-types/index.ts`(本任務版本,之後每加一型就補一行):
 ```ts
 import { registerRecordType } from "./registry";
+import type { RecordTypeDef } from "./types";
 import { noteType } from "./note";
 import { weightType } from "./weight";
 
@@ -1159,7 +1161,7 @@ export type { Category, RecordFormProps, RecordFormValues, RecordTypeDef } from 
 export { CATEGORY_CLASS, CATEGORY_LABEL } from "./types";
 
 // Registration order == display order in pickers and settings.
-[weightType, noteType].forEach(registerRecordType);
+([weightType, noteType] as RecordTypeDef[]).forEach(registerRecordType);
 ```
 
 - [ ] **Step 7: 執行,確認通過**
@@ -1492,6 +1494,7 @@ export const medicationType: RecordTypeDef<MedicationPayload> = {
 `src/record-types/index.ts` 改為:
 ```ts
 import { registerRecordType } from "./registry";
+import type { RecordTypeDef } from "./types";
 import { feedingType } from "./feeding";
 import { waterType } from "./water";
 import { weightType } from "./weight";
@@ -1503,7 +1506,7 @@ export type { Category, RecordFormProps, RecordFormValues, RecordTypeDef } from 
 export { CATEGORY_CLASS, CATEGORY_LABEL } from "./types";
 
 // Registration order == display order in pickers and settings.
-[feedingType, waterType, weightType, medicationType, noteType].forEach(registerRecordType);
+([feedingType, waterType, weightType, medicationType, noteType] as RecordTypeDef[]).forEach(registerRecordType);
 ```
 
 - [ ] **Step 5: 執行,確認通過**
@@ -1773,6 +1776,7 @@ export const litterCleanType: RecordTypeDef<LitterCleanPayload> = {
 `src/record-types/index.ts` 改為:
 ```ts
 import { registerRecordType } from "./registry";
+import type { RecordTypeDef } from "./types";
 import { feedingType } from "./feeding";
 import { waterType } from "./water";
 import { weightType } from "./weight";
@@ -1787,7 +1791,7 @@ export type { Category, RecordFormProps, RecordFormValues, RecordTypeDef } from 
 export { CATEGORY_CLASS, CATEGORY_LABEL } from "./types";
 
 // Registration order == display order in pickers and settings.
-[feedingType, waterType, weightType, poopType, peeType, litterCleanType, medicationType, noteType].forEach(registerRecordType);
+([feedingType, waterType, weightType, poopType, peeType, litterCleanType, medicationType, noteType] as RecordTypeDef[]).forEach(registerRecordType);
 ```
 
 - [ ] **Step 5: 執行,確認通過**
@@ -2118,6 +2122,7 @@ export const skinType: RecordTypeDef<SkinPayload> = {
 `src/record-types/index.ts` 改為:
 ```ts
 import { registerRecordType } from "./registry";
+import type { RecordTypeDef } from "./types";
 import { feedingType } from "./feeding";
 import { waterType } from "./water";
 import { weightType } from "./weight";
@@ -2133,7 +2138,7 @@ export type { Category, RecordFormProps, RecordFormValues, RecordTypeDef } from 
 export { CATEGORY_CLASS, CATEGORY_LABEL } from "./types";
 
 // Registration order == display order in pickers and settings.
-[feedingType, waterType, weightType, poopType, peeType, litterCleanType, medicationType, skinType, noteType].forEach(registerRecordType);
+([feedingType, waterType, weightType, poopType, peeType, litterCleanType, medicationType, skinType, noteType] as RecordTypeDef[]).forEach(registerRecordType);
 ```
 
 - [ ] **Step 6: 執行,確認通過**
@@ -2455,6 +2460,7 @@ export const vetVisitType: RecordTypeDef<VetVisitPayload> = {
 `src/record-types/index.ts`:
 ```ts
 import { registerRecordType } from "./registry";
+import type { RecordTypeDef } from "./types";
 import { feedingType } from "./feeding";
 import { waterType } from "./water";
 import { weightType } from "./weight";
@@ -2472,7 +2478,7 @@ export type { Category, RecordFormProps, RecordFormValues, RecordTypeDef } from 
 export { CATEGORY_CLASS, CATEGORY_LABEL } from "./types";
 
 // Registration order == display order in pickers and settings.
-[
+([
   feedingType,
   waterType,
   weightType,
@@ -2484,7 +2490,7 @@ export { CATEGORY_CLASS, CATEGORY_LABEL } from "./types";
   outingType,
   vetVisitType,
   noteType,
-].forEach(registerRecordType);
+] as RecordTypeDef[]).forEach(registerRecordType);
 ```
 
 - [ ] **Step 6: 執行,確認通過**
