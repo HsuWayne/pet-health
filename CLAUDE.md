@@ -1,0 +1,19 @@
+# pet-health
+
+寵物健康記錄 PWA。規劃文件:`狗狗健康記錄App-規劃文件-v3.md`;設計規範:`design-system/pet-health/MASTER.md`;實作計畫:`docs/superpowers/plans/`。
+
+## 指令
+- `npm run dev` 開發;`npm run typecheck`、`npm run test`、`npm run build` 三者過了才 commit;`npm run test:e2e` 跑 Playwright(會先 build);`npm run deploy` 部署到 Cloudflare Workers。
+
+## 技術棧
+Vite 8、React 19、TypeScript 5、Tailwind v4(`@theme` token 在 `src/styles/tokens.css` 與 `src/index.css`)、shadcn/ui、React Router 8(`react-router`,沒有 `react-router-dom`;`RouterProvider` 從 `react-router/dom` 匯入)、Dexie 4、vite-plugin-pwa、Vitest 5 + fake-indexeddb、Playwright。
+
+## 規則
+- 介面文字繁體中文;程式碼、註解、commit 英文。不做 i18n。
+- UI 不直接 import `@/data/db`;只經 `@/data/repos/*`。
+- 所有計算邏輯放 `src/domain/`(純函式,有單元測試)。
+- 平台相關(分享、拍照、定位、standalone 偵測)放 `src/platform/`。
+- 圖示只用 lucide-react;顏色只用 token,不寫裸 hex。
+- 觸控目標 ≥ 44px;375px 寬不可有水平捲動;底部內容要避開 Tab 列與 safe area。
+- 檔案匯出走 Web Share,不用 `<a download>`。
+- 紀錄型別是註冊表(`src/record-types/`),新增型別只新增檔案並在 `index.ts` 註冊。
