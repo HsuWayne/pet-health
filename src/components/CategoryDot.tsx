@@ -1,4 +1,4 @@
-import { CATEGORY_CLASS, type Category } from "@/record-types/types";
+import { CATEGORY_CLASS, type Category } from "@/record-types";
 
 export function CategoryDot({ category, size = 8 }: { category: Category; size?: number }) {
   return (
