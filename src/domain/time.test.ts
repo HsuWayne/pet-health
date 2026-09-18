@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { dayKey, isSameLocalDay, nowIso } from "@/domain/time";
+import { dayKey, dayRangeIso, fromDayKey, fromLocalInputValue, isSameLocalDay, nowIso, toLocalInputValue } from "@/domain/time";
 
 describe("time", () => {
   it("nowIso returns ISO 8601 with Z", () => {
@@ -22,5 +22,22 @@ describe("time", () => {
     const c = new Date(2026, 8, 18, 0, 1);
     expect(isSameLocalDay(a, b)).toBe(true);
     expect(isSameLocalDay(b, c)).toBe(false);
+  });
+
+  it("converts between ISO and datetime-local input value", () => {
+    const local = new Date(2026, 8, 17, 8, 5); // local 2026-09-17 08:05
+    expect(toLocalInputValue(local.toISOString())).toBe("2026-09-17T08:05");
+    expect(fromLocalInputValue("2026-09-17T08:05")).toBe(local.toISOString());
+  });
+
+  it("fromDayKey gives local midnight", () => {
+    const d = fromDayKey("2026-09-17");
+    expect([d.getFullYear(), d.getMonth(), d.getDate(), d.getHours()]).toEqual([2026, 8, 17, 0]);
+  });
+
+  it("dayRangeIso covers the whole local day", () => {
+    const { from, to } = dayRangeIso("2026-09-17");
+    expect(from).toBe(new Date(2026, 8, 17, 0, 0, 0, 0).toISOString());
+    expect(to).toBe(new Date(2026, 8, 17, 23, 59, 59, 999).toISOString());
   });
 });

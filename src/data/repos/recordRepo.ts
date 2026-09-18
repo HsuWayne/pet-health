@@ -1,0 +1,49 @@
+import { Dexie } from "dexie";
+import { db } from "@/data/db";
+import type { NewRecord, PetRecord } from "@/data/types";
+import { nowIso } from "@/domain/time";
+
+function alive(r: PetRecord): boolean {
+  return !r.deletedAt;
+}
+
+export const recordRepo = {
+  async add(input: NewRecord): Promise<PetRecord> {
+    const now = nowIso();
+    const record: PetRecord = { ...input, id: crypto.randomUUID(), createdAt: now, updatedAt: now };
+    await db.records.add(record);
+    return record;
+  },
+  async update(id: string, patch: Partial<NewRecord>): Promise<void> {
+    await db.records.update(id, { ...patch, updatedAt: nowIso() });
+  },
+  async softDelete(id: string): Promise<void> {
+    const now = nowIso();
+    await db.records.update(id, { deletedAt: now, updatedAt: now });
+  },
+  get(id: string): Promise<PetRecord | undefined> {
+    return db.records.get(id);
+  },
+  listBetween(petId: string | null, fromIso: string, toIso: string): Promise<PetRecord[]> {
+    const q =
+      petId === null
+        ? db.records.where("occurredAt").between(fromIso, toIso, true, true)
+        : db.records.where("[petId+occurredAt]").between([petId, fromIso], [petId, toIso], true, true);
+    return q.filter(alive).toArray();
+  },
+  listRecent(petId: string | null, limit: number): Promise<PetRecord[]> {
+    const q =
+      petId === null
+        ? db.records.orderBy("occurredAt")
+        : db.records.where("[petId+occurredAt]").between([petId, Dexie.minKey], [petId, Dexie.maxKey]);
+    return q.reverse().filter(alive).limit(limit).toArray();
+  },
+  latestOfType(petId: string, type: string): Promise<PetRecord | undefined> {
+    return db.records
+      .where("[petId+type+occurredAt]")
+      .between([petId, type, Dexie.minKey], [petId, type, Dexie.maxKey])
+      .reverse()
+      .filter(alive)
+      .first();
+  },
+};

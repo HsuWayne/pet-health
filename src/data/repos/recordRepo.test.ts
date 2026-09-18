@@ -1,0 +1,75 @@
+import { beforeEach, describe, expect, it } from "vitest";
+import { db } from "@/data/db";
+import { recordRepo } from "@/data/repos/recordRepo";
+import type { NewRecord } from "@/data/types";
+
+function rec(petId: string, occurredAt: string, type = "water", extra: Partial<NewRecord> = {}): NewRecord {
+  return { petId, type, occurredAt, photoIds: [], payload: { amountMl: 100 }, source: "manual", ...extra };
+}
+
+describe("recordRepo", () => {
+  beforeEach(async () => {
+    await db.records.clear();
+  });
+
+  it("adds a record and reads it back", async () => {
+    const r = await recordRepo.add(rec("p1", "2026-09-17T01:00:00.000Z"));
+    expect(r.id).toHaveLength(36);
+    expect(await recordRepo.get(r.id)).toEqual(r);
+  });
+
+  it("listBetween filters by pet and range, ascending, excluding soft-deleted", async () => {
+    await recordRepo.add(rec("p1", "2026-09-17T02:00:00.000Z"));
+    const early = await recordRepo.add(rec("p1", "2026-09-17T01:00:00.000Z"));
+    await recordRepo.add(rec("p2", "2026-09-17T01:30:00.000Z"));
+    const gone = await recordRepo.add(rec("p1", "2026-09-17T03:00:00.000Z"));
+    await recordRepo.add(rec("p1", "2026-09-18T01:00:00.000Z"));
+    await recordRepo.softDelete(gone.id);
+
+    const p1 = await recordRepo.listBetween("p1", "2026-09-17T00:00:00.000Z", "2026-09-17T23:59:59.999Z");
+    expect(p1.map((r) => r.occurredAt)).toEqual(["2026-09-17T01:00:00.000Z", "2026-09-17T02:00:00.000Z"]);
+    expect(p1[0].id).toBe(early.id);
+
+    const all = await recordRepo.listBetween(null, "2026-09-17T00:00:00.000Z", "2026-09-17T23:59:59.999Z");
+    expect(all.map((r) => r.petId)).toEqual(["p1", "p2", "p1"]);
+  });
+
+  it("listRecent returns newest first with limit", async () => {
+    for (const h of ["01", "03", "02"]) await recordRepo.add(rec("p1", `2026-09-17T${h}:00:00.000Z`));
+    await recordRepo.add(rec("p2", "2026-09-17T04:00:00.000Z"));
+    expect((await recordRepo.listRecent("p1", 2)).map((r) => r.occurredAt)).toEqual([
+      "2026-09-17T03:00:00.000Z",
+      "2026-09-17T02:00:00.000Z",
+    ]);
+    expect((await recordRepo.listRecent(null, 1))[0].petId).toBe("p2");
+  });
+
+  it("latestOfType uses the compound type index", async () => {
+    await recordRepo.add(rec("p1", "2026-09-10T00:00:00.000Z", "weight", { payload: { kg: 10 } }));
+    await recordRepo.add(rec("p1", "2026-09-12T00:00:00.000Z", "weight", { payload: { kg: 10.4 } }));
+    await recordRepo.add(rec("p1", "2026-09-13T00:00:00.000Z", "water"));
+    expect((await recordRepo.latestOfType("p1", "weight"))?.payload).toEqual({ kg: 10.4 });
+    expect(await recordRepo.latestOfType("p1", "poop")).toBeUndefined();
+  });
+
+  it("rejects a duplicate occurrenceKey but allows many records without one", async () => {
+    await recordRepo.add(rec("p1", "2026-09-17T01:00:00.000Z", "water", { occurrenceKey: "s1:2026-09-17:0" }));
+    await expect(
+      recordRepo.add(rec("p1", "2026-09-17T02:00:00.000Z", "water", { occurrenceKey: "s1:2026-09-17:0" })),
+    ).rejects.toThrow();
+    await recordRepo.add(rec("p1", "2026-09-17T03:00:00.000Z"));
+    await recordRepo.add(rec("p1", "2026-09-17T04:00:00.000Z"));
+    expect(await db.records.count()).toBe(3);
+  });
+
+  it("update patches payload and softDelete sets deletedAt", async () => {
+    const r = await recordRepo.add(rec("p1", "2026-09-17T01:00:00.000Z"));
+    await recordRepo.update(r.id, { payload: { amountMl: 250 }, note: "多喝了" });
+    const after = await recordRepo.get(r.id);
+    expect(after?.payload).toEqual({ amountMl: 250 });
+    expect(after?.note).toBe("多喝了");
+    await recordRepo.softDelete(r.id);
+    expect((await recordRepo.get(r.id))?.deletedAt).toBeTruthy();
+    expect(await recordRepo.listRecent("p1", 10)).toEqual([]);
+  });
+});

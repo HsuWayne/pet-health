@@ -2,3 +2,87 @@ export interface Setting {
   key: string;
   value: unknown;
 }
+
+export type Species = "dog" | "cat";
+export type Sex = "male" | "female" | "unknown";
+
+export interface PetChip {
+  number: string;
+  brand?: string;
+  registeredAt?: string; // YYYY-MM-DD
+  registeredBy?: string;
+}
+
+export interface ChipHistoryEntry {
+  date: string; // YYYY-MM-DD
+  event: string;
+  note?: string;
+}
+
+export interface MotherInfo {
+  chipNumber?: string;
+  breed?: string;
+  birthYear?: number;
+  litterNo?: number;
+}
+
+export interface Anniversary {
+  id: string;
+  name: string;
+  icon: string; // lucide icon name, e.g. "Cake"
+  date: string; // YYYY-MM-DD
+  remind: boolean;
+}
+
+export interface Pet {
+  id: string;
+  name: string;
+  species: Species;
+  photoId?: string;
+  birthday?: string; // YYYY-MM-DD
+  homecomingDate?: string; // YYYY-MM-DD
+  sex: Sex;
+  breed?: string;
+  neutered?: boolean;
+  chip?: PetChip;
+  chipHistory: ChipHistoryEntry[];
+  mother?: MotherInfo;
+  anniversaries: Anniversary[];
+  // bodyViews (per-view photos + hot zones) is M5; add it here with a new Dexie version then.
+  archivedAt?: string;
+  createdAt: string;
+  updatedAt: string;
+  deletedAt?: string;
+}
+
+export type NewPet = Omit<Pet, "id" | "createdAt" | "updatedAt" | "deletedAt">;
+
+export type RecordSource = "manual" | "todo" | "import";
+
+export interface PetRecord {
+  id: string;
+  petId: string;
+  type: string;
+  occurredAt: string;
+  endedAt?: string;
+  note?: string;
+  photoIds: string[];
+  payload: Record<string, unknown>;
+  source: RecordSource;
+  scheduleId?: string;
+  occurrenceKey?: string;
+  createdAt: string;
+  updatedAt: string;
+  deletedAt?: string;
+}
+
+export type NewRecord = Omit<PetRecord, "id" | "createdAt" | "updatedAt" | "deletedAt">;
+
+export interface Photo {
+  id: string;
+  blob: Blob;
+  width: number;
+  height: number;
+  byteSize: number;
+  createdAt: string;
+}
