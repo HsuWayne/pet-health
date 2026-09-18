@@ -1066,7 +1066,7 @@ export function ScalePicker({ min, max, value, onChange, ariaLabel, labels }: Sc
 
 `src/components/CategoryDot.tsx`:
 ```tsx
-import { CATEGORY_CLASS, type Category } from "@/record-types/types";
+import { CATEGORY_CLASS, type Category } from "@/record-types";
 
 export function CategoryDot({ category, size = 8 }: { category: Category; size?: number }) {
   return (
