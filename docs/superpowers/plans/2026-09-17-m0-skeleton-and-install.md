@@ -14,7 +14,7 @@
 
 - 介面文字一律繁體中文;程式碼、識別字、註解、commit message 一律英文。不做 i18n。
 - 只支援 iPhone 直向為主的行動版面;所有畫面在 375px 寬度下不得有水平捲動。
-- 觸控目標最小 44×44px,相鄰目標間距至少 8px。
+- 觸控目標最小 44×44px,相鄰目標間距至少 8px(全寬分段式 Tab 列除外:每格已遠大於 44px 寬,依 iOS HIG 連續排列)。
 - 圖示只用 lucide-react,不用 emoji 當圖示。
 - 色彩只用 `src/styles/tokens.css` 內以 `@theme` 定義的 token,元件內不得出現裸 hex。
 - 文字對比:主要文字對背景 ≥ 4.5:1,次要文字 ≥ 3:1。
@@ -316,6 +316,7 @@ export default defineConfig({
   --color-primary: #F97316;
   --color-primary-foreground: #431407;
   --color-primary-soft: #FFEDD5;
+  --color-primary-strong: #C2410C;
   --color-destructive: #DC2626;
   --color-ring: #F97316;
 
@@ -1080,7 +1081,7 @@ export function BottomNav() {
               end={to === "/"}
               className={({ isActive }) =>
                 `flex h-full min-w-11 cursor-pointer flex-col items-center justify-center gap-0.5 text-[11px] font-semibold transition-colors ${
-                  isActive ? "text-primary" : "text-muted-foreground"
+                  isActive ? "text-primary-strong" : "text-muted-foreground"
                 }`
               }
             >
