@@ -3280,7 +3280,7 @@ export function PetSwitcher({ pets, selection, onSelect }: PetSwitcherProps) {
             <span className={`rounded-pill border-2 p-0.5 ${active ? "border-primary" : "border-transparent"}`}>
               <PetAvatar pet={pet} size={52} />
             </span>
-            <span className={`max-w-16 truncate text-xs font-semibold ${active ? "text-primary" : "text-muted-foreground"}`}>{pet.name}</span>
+            <span className={`max-w-16 truncate text-xs font-semibold ${active ? "text-primary-strong" : "text-muted-foreground"}`}>{pet.name}</span>
           </button>
         );
       })}
@@ -3381,7 +3381,7 @@ export default function PetsPage() {
   const active = pets?.filter((p) => !p.archivedAt) ?? [];
   const archived = pets?.filter((p) => p.archivedAt) ?? [];
   const addLink = (
-    <Link to="/more/pets/new" aria-label="新增寵物" className="flex size-11 cursor-pointer items-center justify-center rounded-pill text-primary transition-colors active:bg-muted">
+    <Link to="/more/pets/new" aria-label="新增寵物" className="flex size-11 cursor-pointer items-center justify-center rounded-pill text-primary-strong transition-colors active:bg-muted">
       <Plus size={24} />
     </Link>
   );
@@ -6269,7 +6269,7 @@ export default function HomePage() {
         <section>
           <div className="mb-2 flex items-center justify-between px-1">
             <h2 className="font-heading text-base">最近紀錄</h2>
-            <Link to="/calendar" className="text-sm font-semibold text-primary">
+            <Link to="/calendar" className="text-sm font-semibold text-primary-strong">
               查看全部
             </Link>
           </div>
