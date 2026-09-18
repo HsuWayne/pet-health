@@ -5303,13 +5303,14 @@ git commit -m "feat: add calendar month view with category dots and filtered tim
 - Create: `src/domain/backup/schema.ts`
 - Create: `src/domain/backup/pack.ts`, `src/domain/backup/unpack.ts`, `src/domain/backup/backup.test.ts`
 - Create: `src/data/repos/backupRepo.ts`, `src/data/repos/backupRepo.test.ts`
+- Modify: `src/data/repos/photoRepo.ts`(加 `rowFromBytes`,見下)
 - Create: `src/platform/share.ts`, `src/platform/share.test.ts`
 - Create: `src/pages/more/BackupPage.tsx`
 - Modify: `src/pages/MorePage.tsx`, `src/app/router.tsx`
 - Create: `tests/e2e/backup.spec.ts`
 
 **Interfaces:**
-- Consumes:`db`、`SCHEMA_VERSION`(Task 1;`backupRepo` 再匯出給 UI 用)、`payloadSchemasByCode`(Task 2)、`settingsRepo` + `SETTING_KEYS.lastBackupAt`(M0)、`dayKey`、`timeLabel`、`nowIso`(Task 1 / 9)、`ConfirmDialog`(Task 8)。
+- Consumes:`db`、`SCHEMA_VERSION`(Task 1;`backupRepo` 再匯出給 UI 用)、`photoRepo.listAll` 與新加的 `photoRepo.rowFromBytes(meta, bytes)`(照片列存 bytes,不可直接讀寫 `db.photos` 的 `blob`)、`payloadSchemasByCode`(Task 2)、`settingsRepo` + `SETTING_KEYS.lastBackupAt`(M0)、`dayKey`、`timeLabel`、`nowIso`(Task 1 / 9)、`ConfirmDialog`(Task 8)。
 - Produces:
   - `petSchema`、`recordSchema`、`photoMetaSchema`、`settingSchema`、`manifestSchema`、`backupDataSchema`;型別 `BackupData`、`BackupManifest`、`PhotoMeta`
   - `packBackup(data: BackupData, photos: Map<string, Uint8Array>, exportedAt: string, schemaVersion: number): Uint8Array`
@@ -5748,10 +5749,20 @@ export function unpackBackup(bytes: Uint8Array, payloadSchemas: Record<string, Z
 
 - [ ] **Step 5: 實作 backupRepo 與 share**
 
+`src/data/repos/photoRepo.ts` — 在 `photoRepo` 物件內(`listAll` 之後)加入,因為 `photos` 表實際存的是 `bytes + type`(Task 1 的唯一偏離),還原時要寫同樣的列形狀:
+```ts
+  /** Row shape the photos table stores, for bulk restore; typed as Photo because the table is declared that way. */
+  rowFromBytes(meta: Omit<Photo, "blob">, bytes: Uint8Array): Photo {
+    const stored: StoredPhoto = { ...meta, bytes: bytes.slice().buffer, type: "image/jpeg" };
+    return stored as unknown as Photo;
+  },
+```
+
 `src/data/repos/backupRepo.ts`:
 ```ts
 import { db } from "@/data/db";
 import type { Pet, PetRecord, Photo, Setting } from "@/data/types";
+import { photoRepo } from "@/data/repos/photoRepo";
 import type { BackupData } from "@/domain/backup/schema";
 
 // UI reads the schema version through the repo, never from @/data/db directly.
@@ -5760,7 +5771,8 @@ export { SCHEMA_VERSION } from "@/data/db";
 export const backupRepo = {
   /** Everything in the four tables; photos only if some pet or record still points at them. */
   async exportAll(): Promise<{ data: BackupData; photos: Map<string, Uint8Array> }> {
-    const [pets, records, allPhotos, settings] = await Promise.all([db.pets.toArray(), db.records.toArray(), db.photos.toArray(), db.settings.toArray()]);
+    // photos go through photoRepo: the stored row keeps raw bytes, photoRepo rebuilds the Blob.
+    const [pets, records, allPhotos, settings] = await Promise.all([db.pets.toArray(), db.records.toArray(), photoRepo.listAll(), db.settings.toArray()]);
     const referenced = new Set<string>();
     for (const p of pets) if (p.photoId) referenced.add(p.photoId);
     for (const r of records) if (!r.deletedAt) r.photoIds.forEach((id) => referenced.add(id));
@@ -5783,7 +5795,7 @@ export const backupRepo = {
     const photoRows: Photo[] = data.photos.map((meta) => {
       const bytes = photos.get(meta.id);
       if (!bytes) throw new Error(`Missing photo bytes for ${meta.id}`);
-      return { ...meta, blob: new Blob([bytes], { type: "image/jpeg" }) };
+      return photoRepo.rowFromBytes(meta, bytes);
     });
     const settingRows: Setting[] = data.settings.map((s) => ({ key: s.key, value: s.value }));
     await db.transaction("rw", [db.pets, db.records, db.photos, db.settings], async () => {
