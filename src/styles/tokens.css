@@ -1,0 +1,29 @@
+@theme {
+  --color-background: #FFF7ED;
+  --color-foreground: #1C1917;
+  --color-card: #FFFFFF;
+  --color-card-foreground: #1C1917;
+  --color-muted: #F5F0E8;
+  --color-muted-foreground: #78716C;
+  --color-border: #FED7AA;
+  --color-primary: #F97316;
+  --color-primary-foreground: #431407;
+  --color-primary-soft: #FFEDD5;
+  --color-destructive: #DC2626;
+  --color-ring: #F97316;
+
+  --color-cat-feeding: #D97706;
+  --color-cat-grooming: #0284C7;
+  --color-cat-medical: #E11D48;
+  --color-cat-health: #059669;
+  --color-cat-activity: #7C3AED;
+
+  --font-sans: "Nunito Sans Variable", -apple-system, "PingFang TC", "Noto Sans TC", system-ui, sans-serif;
+  --font-heading: "Varela Round", "Nunito Sans Variable", -apple-system, "PingFang TC", sans-serif;
+
+  --radius-card: 20px;
+  --radius-control: 12px;
+  --radius-pill: 9999px;
+
+  --shadow-card: 0 1px 2px rgb(28 25 23 / 0.04), 0 4px 12px rgb(28 25 23 / 0.06);
+}
