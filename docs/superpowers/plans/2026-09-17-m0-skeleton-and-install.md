@@ -558,6 +558,10 @@ CLI 會偵測 Vite + Tailwind v4,寫入 `components.json`、`src/lib/utils.ts`,�
 @import "tw-animate-css";
 @import "./styles/tokens.css";
 
+/* Bind the dark: variant to a .dark class that this app never sets, so the
+   vendored shadcn components' dark: utilities can't fire on OS dark mode. */
+@custom-variant dark (&:is(.dark *));
+
 :root {
   --radius: 12px;
   --background: #FFF7ED;
