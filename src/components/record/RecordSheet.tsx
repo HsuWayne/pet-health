@@ -1,6 +1,6 @@
 import { zodResolver } from "@hookform/resolvers/zod";
 import { Trash2 } from "lucide-react";
-import { useRef, useState } from "react";
+import { type RefObject, useEffect, useRef, useState } from "react";
 import { useForm } from "react-hook-form";
 import { toast } from "sonner";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
@@ -26,21 +26,33 @@ interface RecordSheetProps {
   onClose: () => void;
 }
 
+/** Set by the typed sheet so a swipe/backdrop dismissal runs the same cleanup as 取消. */
+type DismissRef = RefObject<(() => void) | null>;
+
 export function RecordSheet({ state, pets, onClose }: RecordSheetProps) {
   const key = state ? (state.kind === "edit" ? `edit:${state.record.id}` : `create:${state.typeCode}:${state.petId}`) : "closed";
+  const dismissRef = useRef<(() => void) | null>(null);
   return (
-    <Drawer open={state !== null} onOpenChange={(open) => !open && onClose()}>
-      <DrawerContent className="max-h-[92dvh]">{state && <SheetBody key={key} state={state} pets={pets} onClose={onClose} />}</DrawerContent>
+    <Drawer
+      open={state !== null}
+      onOpenChange={(open) => {
+        if (open) return;
+        const dismiss = dismissRef.current;
+        if (dismiss) dismiss();
+        else onClose();
+      }}
+    >
+      <DrawerContent className="max-h-[92dvh]">{state && <SheetBody key={key} state={state} pets={pets} onClose={onClose} dismissRef={dismissRef} />}</DrawerContent>
     </Drawer>
   );
 }
 
-function SheetBody({ state, pets, onClose }: { state: NonNullable<SheetState>; pets: Pet[]; onClose: () => void }) {
+function SheetBody({ state, pets, onClose, dismissRef }: { state: NonNullable<SheetState>; pets: Pet[]; onClose: () => void; dismissRef: DismissRef }) {
   const record = state.kind === "edit" ? state.record : undefined;
   const typeCode = state.kind === "edit" ? state.record.type : state.typeCode;
   const def = getRecordType(typeCode);
   if (!def) return <UnknownType record={record} onClose={onClose} />;
-  return <TypedSheet def={def} record={record} initialPetId={state.kind === "edit" ? state.record.petId : state.petId} pets={pets} onClose={onClose} />;
+  return <TypedSheet def={def} record={record} initialPetId={state.kind === "edit" ? state.record.petId : state.petId} pets={pets} onClose={onClose} dismissRef={dismissRef} />;
 }
 
 function UnknownType({ record, onClose }: { record: PetRecord | undefined; onClose: () => void }) {
@@ -79,14 +91,17 @@ interface TypedSheetProps {
   initialPetId: string;
   pets: Pet[];
   onClose: () => void;
+  dismissRef: DismissRef;
 }
 
-function TypedSheet({ def, record, initialPetId, pets, onClose }: TypedSheetProps) {
+function TypedSheet({ def, record, initialPetId, pets, onClose, dismissRef }: TypedSheetProps) {
   const [petId, setPetId] = useState(initialPetId);
   const originalPhotoIds = record?.photoIds ?? [];
   const [photoIds, setPhotoIds] = useState<string[]>(originalPhotoIds);
   const addedIds = useRef<string[]>([]);
   const [confirmDelete, setConfirmDelete] = useState(false);
+  const savedRef = useRef(false);
+  const cleanedRef = useRef(false);
   const form = useForm<RecordFormValues>({ resolver: zodResolver(buildRecordFormSchema(def)), defaultValues: initialFormValues(def, record) });
 
   const pet = pets.find((p) => p.id === petId);
@@ -106,9 +121,23 @@ function TypedSheet({ def, record, initialPetId, pets, onClose }: TypedSheetProp
 
   async function cancel() {
     // Photos picked in this session but not saved (whether or not later removed again).
-    for (const id of addedIds.current) await photoRepo.remove(id);
+    if (!cleanedRef.current) {
+      cleanedRef.current = true;
+      for (const id of addedIds.current) await photoRepo.remove(id);
+    }
     onClose();
   }
+
+  // A swipe-down or backdrop tap closes the drawer without going through 取消,
+  // so run the same cleanup — unless the close came from a successful save.
+  useEffect(() => {
+    dismissRef.current = () => {
+      if (!savedRef.current) void cancel();
+    };
+    return () => {
+      dismissRef.current = null;
+    };
+  });
 
   async function submit(values: RecordFormValues) {
     if (!petId) {
@@ -125,6 +154,7 @@ function TypedSheet({ def, record, initialPetId, pets, onClose }: TypedSheetProp
       toast.success("已記錄");
     }
     for (const id of addedIds.current) if (!photoIds.includes(id)) await photoRepo.remove(id);
+    savedRef.current = true;
     onClose();
   }
 
