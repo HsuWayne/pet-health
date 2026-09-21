@@ -4625,7 +4625,7 @@ git commit -m "feat: add record sheet with create, edit and delete, record cards
 - Produces:
   - 設定值形狀:`quickRecordTypes = { dog?: string[]; cat?: string[] }`(依物種分開)
   - `resolveQuickTypes(stored: unknown, species: Species, known: string[]): string[]`
-  - `useQuickTypes(species): { codes: string[]; loading: boolean; setCodes(codes: string[]): Promise<void> }`
+  - `useQuickTypes(species): { codes: string[]; loading: boolean; setCodes(next: string[] | ((current: string[]) => string[])): Promise<void> }`(寫入序列化,避免連續切換遺失更新)
   - `<QuickRecordBar pet />`(`role="group"`,`aria-label="快速記錄"`)
   - 路由 `/more/quick-record`
 
@@ -4731,7 +4731,15 @@ import type { Species } from "@/data/types";
 import { type QuickTypeSettings, resolveQuickTypes } from "@/domain/quickRecord";
 import { listRecordTypes } from "@/record-types";
 
-export function useQuickTypes(species: Species): { codes: string[]; loading: boolean; setCodes: (codes: string[]) => Promise<void> } {
+// Serialises setCodes calls across renders/hook instances so a second rapid toggle
+// always builds on the result of the first, instead of racing it with a stale read.
+let queue: Promise<void> = Promise.resolve();
+
+export function useQuickTypes(species: Species): {
+  codes: string[];
+  loading: boolean;
+  setCodes: (next: string[] | ((current: string[]) => string[])) => Promise<void>;
+} {
   const stored = useLiveQuery(() => settingsRepo.get<QuickTypeSettings | null>(SETTING_KEYS.quickRecordTypes, null), []);
   const known = listRecordTypes().map((d) => d.code);
   const loading = stored === undefined;
@@ -4739,9 +4747,15 @@ export function useQuickTypes(species: Species): { codes: string[]; loading: boo
   return {
     codes,
     loading,
-    async setCodes(next) {
-      const current = await settingsRepo.get<QuickTypeSettings>(SETTING_KEYS.quickRecordTypes, {});
-      await settingsRepo.set(SETTING_KEYS.quickRecordTypes, { ...current, [species]: next });
+    setCodes(next) {
+      const run = async () => {
+        const stored = await settingsRepo.get<QuickTypeSettings>(SETTING_KEYS.quickRecordTypes, {});
+        const current = resolveQuickTypes(stored, species, known);
+        const resolved = typeof next === "function" ? next(current) : next;
+        await settingsRepo.set(SETTING_KEYS.quickRecordTypes, { ...stored, [species]: resolved });
+      };
+      queue = queue.then(run, run);
+      return queue;
     },
   };
 }
@@ -4845,9 +4859,11 @@ export default function QuickRecordSettingsPage() {
   const others = all.filter((d) => !d.species.includes(species));
 
   function toggle(code: string) {
-    const next = codes.includes(code) ? codes.filter((c) => c !== code) : [...codes, code];
-    // Keep registry order so the bar is stable.
-    void setCodes(all.map((d) => d.code).filter((c) => next.includes(c)));
+    void setCodes((current) => {
+      const next = current.includes(code) ? current.filter((c) => c !== code) : [...current, code];
+      // Keep registry order so the bar is stable.
+      return all.map((d) => d.code).filter((c) => next.includes(c));
+    });
   }
 
   return (
