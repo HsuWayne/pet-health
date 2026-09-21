@@ -14,7 +14,7 @@ export function BackupStatusCard({ hasData }: { hasData: boolean }) {
     <div role="status" aria-label="備份提醒" className={`flex items-center gap-3 rounded-card p-4 ${tone}`}>
       <TriangleAlert size={22} aria-hidden="true" className="shrink-0" />
       <p className="flex-1 text-sm">{status.message}</p>
-      <Link to="/more/backup" className="h-9 shrink-0 rounded-pill bg-card px-3 text-sm font-semibold leading-9 text-foreground shadow-card">
+      <Link to="/more/backup" className="h-11 shrink-0 rounded-pill bg-card px-3 text-sm font-semibold leading-11 text-foreground shadow-card">
         立即備份
       </Link>
     </div>
