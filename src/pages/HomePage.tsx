@@ -29,14 +29,16 @@ export default function HomePage() {
     const { from, to } = dayRangeIso(dayKey(today));
     return recordRepo.listBetween(petQuery, from, to);
   }, [selection]);
-  const allRecent = useLiveQuery(() => (selection ? recordRepo.listRecent(petQuery, 3) : Promise.resolve([])), [selection]);
+  // All-pets mode fetches a wider window: the newest rows may belong to archived pets,
+  // which keepActive drops, so the list would otherwise come out short or empty.
+  const allRecent = useLiveQuery(() => (selection ? recordRepo.listRecent(petQuery, selection === ALL_PETS ? 30 : 3) : Promise.resolve([])), [selection]);
   const latestWeight = useLiveQuery(() => (pet ? recordRepo.latestOfType(pet.id, "weight") : Promise.resolve(undefined)), [pet?.id]);
 
   // An all-pets query (petId = null) also returns archived pets' records; drop those.
   const activeIds = useMemo(() => new Set(pets.map((p) => p.id)), [pets]);
   const keepActive = (list: PetRecord[] | undefined) => (list && selection === ALL_PETS ? list.filter((r) => activeIds.has(r.petId)) : list);
   const todayRecords = useMemo(() => keepActive(allTodayRecords), [allTodayRecords, selection, activeIds]);
-  const recent = useMemo(() => keepActive(allRecent), [allRecent, selection, activeIds]);
+  const recent = useMemo(() => keepActive(allRecent)?.slice(0, 3), [allRecent, selection, activeIds]);
 
   if (loading) return <TopBar title="首頁" />;
 
