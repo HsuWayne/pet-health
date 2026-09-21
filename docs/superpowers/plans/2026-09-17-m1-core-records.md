@@ -4232,7 +4232,7 @@ export function RecordSheetProvider({ children }: { children: ReactNode }) {
 ```tsx
 import { zodResolver } from "@hookform/resolvers/zod";
 import { Trash2 } from "lucide-react";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { useForm } from "react-hook-form";
 import { toast } from "sonner";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
@@ -4317,24 +4317,35 @@ function TypedSheet({ def, record, initialPetId, pets, onClose }: TypedSheetProp
   const [petId, setPetId] = useState(initialPetId);
   const originalPhotoIds = record?.photoIds ?? [];
   const [photoIds, setPhotoIds] = useState<string[]>(originalPhotoIds);
+  const addedIds = useRef<string[]>([]);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const form = useForm<RecordFormValues>({ resolver: zodResolver(buildRecordFormSchema(def)), defaultValues: initialFormValues(def, record) });
 
   const pet = pets.find((p) => p.id === petId);
+  const eligible = pets.filter((p) => def.species.includes(p.species));
   const species = pet?.species ?? "dog";
   const Icon = def.icon;
   const cls = CATEGORY_CLASS[def.category];
   const PayloadForm = def.Form;
 
+  function updatePhotoIds(next: string[]) {
+    for (const id of next) if (!photoIds.includes(id) && !addedIds.current.includes(id)) addedIds.current.push(id);
+    setPhotoIds(next);
+  }
+
   async function cancel() {
-    // Photos picked in this session but not saved.
-    for (const id of photoIds) if (!originalPhotoIds.includes(id)) await photoRepo.remove(id);
+    // Photos picked in this session but not saved (whether or not later removed again).
+    for (const id of addedIds.current) await photoRepo.remove(id);
     onClose();
   }
 
   async function submit(values: RecordFormValues) {
     if (!petId) {
       toast.error("請先選擇寵物");
+      return;
+    }
+    if (pet && !def.species.includes(pet.species)) {
+      toast.error("這個型別不適用於所選的寵物");
       return;
     }
     const data = toNewRecord(values, def, petId, photoIds);
@@ -4346,6 +4357,7 @@ function TypedSheet({ def, record, initialPetId, pets, onClose }: TypedSheetProp
       await recordRepo.add(data);
       toast.success("已記錄");
     }
+    for (const id of addedIds.current) if (!photoIds.includes(id)) await photoRepo.remove(id);
     onClose();
   }
 
@@ -4371,7 +4383,7 @@ function TypedSheet({ def, record, initialPetId, pets, onClose }: TypedSheetProp
       <div className="flex-1 space-y-4 overflow-y-auto px-4 pb-4">
         {!record && pets.length > 1 && (
           <Field label="寵物">
-            <ChoiceChips ariaLabel="寵物" options={pets.map((p) => ({ value: p.id, label: p.name }))} value={petId} onChange={(v) => v && setPetId(v)} />
+            <ChoiceChips ariaLabel="寵物" options={eligible.map((p) => ({ value: p.id, label: p.name }))} value={petId} onChange={(v) => v && setPetId(v)} />
           </Field>
         )}
 
@@ -4400,7 +4412,7 @@ function TypedSheet({ def, record, initialPetId, pets, onClose }: TypedSheetProp
         </Field>
 
         <Field label="照片">
-          <PhotoPicker value={photoIds} onChange={setPhotoIds} />
+          <PhotoPicker value={photoIds} onChange={updatePhotoIds} />
         </Field>
       </div>
 
