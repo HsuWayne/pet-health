@@ -40,17 +40,23 @@ export default function CalendarPage() {
     setSelectedDay(isCurrentMonth ? dayKey(today) : `${next.year}-${String(next.month).padStart(2, "0")}-01`);
   }
 
-  const monthRecords = useLiveQuery(() => {
+  const allMonthRecords = useLiveQuery(() => {
     if (!selection || mode !== "month") return Promise.resolve([] as PetRecord[]);
     const { from, to } = monthRange(ym.year, ym.month);
     return recordRepo.listBetween(petQuery, from, to);
   }, [selection, mode, ym.year, ym.month]);
 
-  const timelineRecords = useLiveQuery(() => {
+  const allTimelineRecords = useLiveQuery(() => {
     if (!selection || mode !== "timeline") return Promise.resolve([] as PetRecord[]);
     const from = new Date(today.getFullYear(), today.getMonth(), today.getDate() - timelineDays).toISOString();
     return recordRepo.listBetween(petQuery, from, nowIso());
   }, [selection, mode, timelineDays]);
+
+  // An all-pets query (petId = null) also returns archived pets' records; drop those.
+  const activeIds = useMemo(() => new Set(pets.map((p) => p.id)), [pets]);
+  const keepActive = (list: PetRecord[] | undefined) => (list && selection === ALL_PETS ? list.filter((r) => activeIds.has(r.petId)) : list);
+  const monthRecords = useMemo(() => keepActive(allMonthRecords), [allMonthRecords, selection, activeIds]);
+  const timelineRecords = useMemo(() => keepActive(allTimelineRecords), [allTimelineRecords, selection, activeIds]);
 
   const cells = useMemo(() => monthGrid(ym.year, ym.month), [ym]);
   const dots = useMemo(() => categoryDots(monthRecords ?? [], (t) => getRecordType(t)?.category), [monthRecords]);

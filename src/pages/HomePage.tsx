@@ -1,5 +1,6 @@
 import { useLiveQuery } from "dexie-react-hooks";
 import { ChevronRight, PawPrint } from "lucide-react";
+import { useMemo } from "react";
 import { Link } from "react-router";
 import { TopBar } from "@/app/TopBar";
 import { BackupStatusCard } from "@/components/BackupStatusCard";
@@ -12,6 +13,7 @@ import { QuickRecordBar } from "@/components/record/QuickRecordBar";
 import { RecordCard } from "@/components/record/RecordCard";
 import { useRecordSheet } from "@/components/record/RecordSheetProvider";
 import { recordRepo } from "@/data/repos/recordRepo";
+import type { PetRecord } from "@/data/types";
 import { ALL_PETS, SPECIES_LABEL, ageText, daysSince, daysUntilAnniversary } from "@/domain/pet";
 import { dayKey, dayRangeIso } from "@/domain/time";
 import { useCurrentPet } from "@/hooks/usePets";
@@ -22,13 +24,19 @@ export default function HomePage() {
   const today = new Date();
   const petQuery = selection === ALL_PETS ? null : selection;
 
-  const todayRecords = useLiveQuery(() => {
+  const allTodayRecords = useLiveQuery(() => {
     if (!selection) return Promise.resolve([]);
     const { from, to } = dayRangeIso(dayKey(today));
     return recordRepo.listBetween(petQuery, from, to);
   }, [selection]);
-  const recent = useLiveQuery(() => (selection ? recordRepo.listRecent(petQuery, 3) : Promise.resolve([])), [selection]);
+  const allRecent = useLiveQuery(() => (selection ? recordRepo.listRecent(petQuery, 3) : Promise.resolve([])), [selection]);
   const latestWeight = useLiveQuery(() => (pet ? recordRepo.latestOfType(pet.id, "weight") : Promise.resolve(undefined)), [pet?.id]);
+
+  // An all-pets query (petId = null) also returns archived pets' records; drop those.
+  const activeIds = useMemo(() => new Set(pets.map((p) => p.id)), [pets]);
+  const keepActive = (list: PetRecord[] | undefined) => (list && selection === ALL_PETS ? list.filter((r) => activeIds.has(r.petId)) : list);
+  const todayRecords = useMemo(() => keepActive(allTodayRecords), [allTodayRecords, selection, activeIds]);
+  const recent = useMemo(() => keepActive(allRecent), [allRecent, selection, activeIds]);
 
   if (loading) return <TopBar title="首頁" />;
 
