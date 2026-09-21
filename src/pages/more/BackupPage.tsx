@@ -55,7 +55,7 @@ export default function BackupPage() {
     setErrors([]);
     if (!file) return;
     const bytes = new Uint8Array(await file.arrayBuffer());
-    const result = unpackBackup(bytes, payloadSchemasByCode());
+    const result = unpackBackup(bytes, payloadSchemasByCode(), SCHEMA_VERSION);
     if (result.ok) setBundle(result.bundle);
     else setErrors(result.errors);
   }

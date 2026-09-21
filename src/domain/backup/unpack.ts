@@ -20,8 +20,9 @@ function parseJson(bytes: Uint8Array | undefined, name: string): { value?: unkno
 /**
  * Validate a backup zip completely before anything touches the database.
  * payloadSchemas: record type code -> zod schema (from the registry). Unknown types are kept as-is.
+ * currentSchemaVersion: this build's Dexie schema version; a newer backup is refused.
  */
-export function unpackBackup(bytes: Uint8Array, payloadSchemas: Record<string, ZodType>): UnpackResult {
+export function unpackBackup(bytes: Uint8Array, payloadSchemas: Record<string, ZodType>, currentSchemaVersion: number): UnpackResult {
   let files: Record<string, Uint8Array>;
   try {
     files = unzipSync(bytes);
@@ -42,10 +43,16 @@ export function unpackBackup(bytes: Uint8Array, payloadSchemas: Record<string, Z
   if (!data.success) errors.push(...issues("data", data.error));
   if (!manifest.success || !data.success) return { ok: false, errors };
 
+  // A backup from a future build may carry fields this one would silently drop on restore.
+  if (manifest.data.schemaVersion > currentSchemaVersion) {
+    return { ok: false, errors: [`備份來自較新版本的 App（schema ${manifest.data.schemaVersion}），請先更新 App 再還原。`] };
+  }
+
   const petIds = new Set(data.data.pets.map((p) => p.id));
   data.data.records.forEach((r, i) => {
     if (!petIds.has(r.petId)) errors.push(`records[${i}] (${r.type}): 找不到寵物 ${r.petId}`);
-    const schema = payloadSchemas[r.type];
+    // Own-property lookup only: a type like "constructor" must not reach Object.prototype.
+    const schema = Object.hasOwn(payloadSchemas, r.type) ? payloadSchemas[r.type] : undefined;
     if (schema) {
       const parsed = schema.safeParse(r.payload);
       if (!parsed.success) errors.push(...issues(`records[${i}] (${r.type}) payload`, parsed.error));

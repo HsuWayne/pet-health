@@ -30,7 +30,7 @@ describe("backup pack/unpack", () => {
     const manifest = JSON.parse(strFromU8(files["manifest.json"]));
     expect(manifest).toEqual({ app: "pet-health", schemaVersion: 2, exportedAt: now, counts: { pets: 1, records: 2, photos: 1 } });
 
-    const result = unpackBackup(zip, schemas);
+    const result = unpackBackup(zip, schemas, 2);
     expect(result.ok).toBe(true);
     if (result.ok) {
       expect(result.bundle.data).toEqual(data);
@@ -40,11 +40,11 @@ describe("backup pack/unpack", () => {
   });
 
   it("rejects non-zip input and missing entries", () => {
-    const bad = unpackBackup(new Uint8Array([1, 2, 3, 4]), schemas);
+    const bad = unpackBackup(new Uint8Array([1, 2, 3, 4]), schemas, 2);
     expect(bad.ok).toBe(false);
     if (!bad.ok) expect(bad.errors[0]).toContain("不是有效的備份檔");
 
-    const noData = unpackBackup(zipSync({ "manifest.json": strToU8("{}") }), schemas);
+    const noData = unpackBackup(zipSync({ "manifest.json": strToU8("{}") }), schemas, 2);
     expect(noData.ok).toBe(false);
     if (!noData.ok) expect(noData.errors.join("\n")).toContain("data.json");
   });
@@ -58,7 +58,7 @@ describe("backup pack/unpack", () => {
       ],
     };
     const zip = packBackup(broken, new Map(), now, 2);
-    const result = unpackBackup(zip, schemas);
+    const result = unpackBackup(zip, schemas, 2);
     expect(result.ok).toBe(false);
     if (!result.ok) {
       expect(result.errors.some((e) => e.startsWith("records[0]") && e.includes("water"))).toBe(true);
@@ -72,11 +72,26 @@ describe("backup pack/unpack", () => {
       "manifest.json": strToU8(JSON.stringify({ app: "other", schemaVersion: 1, exportedAt: now, counts: { pets: 0, records: 0, photos: 0 } })),
       "data.json": strToU8(JSON.stringify({ pets: [{ id: "p" }], records: [], photos: [], settings: [] })),
     });
-    const result = unpackBackup(zip, schemas);
+    const result = unpackBackup(zip, schemas, 2);
     expect(result.ok).toBe(false);
     if (!result.ok) {
       expect(result.errors.some((e) => e.startsWith("manifest"))).toBe(true);
       expect(result.errors.some((e) => e.startsWith("data"))).toBe(true);
     }
+  });
+
+  it("refuses a backup written by a newer schema version", () => {
+    const zip = packBackup(data, photos, now, 99);
+    const result = unpackBackup(zip, schemas, 2);
+    expect(result.ok).toBe(false);
+    if (!result.ok) expect(result.errors).toEqual(["備份來自較新版本的 App（schema 99），請先更新 App 再還原。"]);
+    expect(unpackBackup(packBackup(data, photos, now, 2), schemas, 2).ok).toBe(true);
+  });
+
+  it("treats an Object.prototype member name as an unknown record type", () => {
+    const hostile: BackupData = { ...data, records: [{ ...data.records[1], type: "constructor" }] };
+    const result = unpackBackup(packBackup(hostile, photos, now, 2), schemas, 2);
+    expect(result.ok).toBe(true);
+    if (result.ok) expect(result.bundle.data.records[0].type).toBe("constructor");
   });
 });
