@@ -1,0 +1,64 @@
+import { strFromU8, unzipSync } from "fflate";
+import type { ZodError, ZodType } from "zod";
+import { type BackupBundle, backupDataSchema, manifestSchema } from "./schema";
+
+export type UnpackResult = { ok: true; bundle: BackupBundle } | { ok: false; errors: string[] };
+
+function issues(prefix: string, error: ZodError): string[] {
+  return error.issues.map((i) => `${prefix}${i.path.length ? "." + i.path.join(".") : ""}: ${i.message}`);
+}
+
+function parseJson(bytes: Uint8Array | undefined, name: string): { value?: unknown; error?: string } {
+  if (!bytes) return { error: `缺少 ${name}` };
+  try {
+    return { value: JSON.parse(strFromU8(bytes)) };
+  } catch {
+    return { error: `${name} 不是合法的 JSON` };
+  }
+}
+
+/**
+ * Validate a backup zip completely before anything touches the database.
+ * payloadSchemas: record type code -> zod schema (from the registry). Unknown types are kept as-is.
+ */
+export function unpackBackup(bytes: Uint8Array, payloadSchemas: Record<string, ZodType>): UnpackResult {
+  let files: Record<string, Uint8Array>;
+  try {
+    files = unzipSync(bytes);
+  } catch {
+    return { ok: false, errors: ["這不是有效的備份檔(無法解壓縮)"] };
+  }
+
+  const errors: string[] = [];
+  const manifestJson = parseJson(files["manifest.json"], "manifest.json");
+  const dataJson = parseJson(files["data.json"], "data.json");
+  if (manifestJson.error) errors.push(manifestJson.error);
+  if (dataJson.error) errors.push(dataJson.error);
+  if (errors.length) return { ok: false, errors };
+
+  const manifest = manifestSchema.safeParse(manifestJson.value);
+  if (!manifest.success) errors.push(...issues("manifest", manifest.error));
+  const data = backupDataSchema.safeParse(dataJson.value);
+  if (!data.success) errors.push(...issues("data", data.error));
+  if (!manifest.success || !data.success) return { ok: false, errors };
+
+  const petIds = new Set(data.data.pets.map((p) => p.id));
+  data.data.records.forEach((r, i) => {
+    if (!petIds.has(r.petId)) errors.push(`records[${i}] (${r.type}): 找不到寵物 ${r.petId}`);
+    const schema = payloadSchemas[r.type];
+    if (schema) {
+      const parsed = schema.safeParse(r.payload);
+      if (!parsed.success) errors.push(...issues(`records[${i}] (${r.type}) payload`, parsed.error));
+    }
+  });
+
+  const photos = new Map<string, Uint8Array>();
+  for (const meta of data.data.photos) {
+    const entry = files[`photos/${meta.id}.jpg`];
+    if (!entry) errors.push(`缺少照片檔 photos/${meta.id}.jpg`);
+    else photos.set(meta.id, entry);
+  }
+
+  if (errors.length) return { ok: false, errors };
+  return { ok: true, bundle: { manifest: manifest.data, data: data.data, photos } };
+}

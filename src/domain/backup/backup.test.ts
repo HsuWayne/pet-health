@@ -1,0 +1,82 @@
+import { strFromU8, unzipSync, zipSync, strToU8 } from "fflate";
+import { describe, expect, it } from "vitest";
+import { z } from "zod";
+import { backupFileName, packBackup } from "@/domain/backup/pack";
+import type { BackupData } from "@/domain/backup/schema";
+import { unpackBackup } from "@/domain/backup/unpack";
+
+const now = "2026-09-17T01:02:03.000Z";
+const data: BackupData = {
+  pets: [{ id: "p1", name: "小黑", species: "dog", sex: "male", chipHistory: [], anniversaries: [], createdAt: now, updatedAt: now }],
+  records: [
+    { id: "r1", petId: "p1", type: "water", occurredAt: now, photoIds: ["ph1"], payload: { amountMl: 100 }, source: "manual", createdAt: now, updatedAt: now },
+    { id: "r2", petId: "p1", type: "future_type", occurredAt: now, photoIds: [], payload: { x: 1 }, source: "manual", createdAt: now, updatedAt: now },
+  ],
+  photos: [{ id: "ph1", width: 10, height: 10, byteSize: 3, createdAt: now }],
+  settings: [{ key: "currentPetId", value: "p1" }],
+};
+const photos = new Map([["ph1", new Uint8Array([1, 2, 3])]]);
+const schemas = { water: z.object({ amountMl: z.int().min(1) }) };
+
+describe("backup pack/unpack", () => {
+  it("names the file by export day", () => {
+    expect(backupFileName(new Date(2026, 8, 17, 9).toISOString())).toBe("pet-health-backup-2026-09-17.zip");
+  });
+
+  it("packs manifest, data and photos and unpacks them back", () => {
+    const zip = packBackup(data, photos, now, 2);
+    const files = unzipSync(zip);
+    expect(Object.keys(files).sort()).toEqual(["data.json", "manifest.json", "photos/ph1.jpg"]);
+    const manifest = JSON.parse(strFromU8(files["manifest.json"]));
+    expect(manifest).toEqual({ app: "pet-health", schemaVersion: 2, exportedAt: now, counts: { pets: 1, records: 2, photos: 1 } });
+
+    const result = unpackBackup(zip, schemas);
+    expect(result.ok).toBe(true);
+    if (result.ok) {
+      expect(result.bundle.data).toEqual(data);
+      expect([...result.bundle.photos.get("ph1")!]).toEqual([1, 2, 3]);
+      expect(result.bundle.manifest.counts.records).toBe(2);
+    }
+  });
+
+  it("rejects non-zip input and missing entries", () => {
+    const bad = unpackBackup(new Uint8Array([1, 2, 3, 4]), schemas);
+    expect(bad.ok).toBe(false);
+    if (!bad.ok) expect(bad.errors[0]).toContain("不是有效的備份檔");
+
+    const noData = unpackBackup(zipSync({ "manifest.json": strToU8("{}") }), schemas);
+    expect(noData.ok).toBe(false);
+    if (!noData.ok) expect(noData.errors.join("\n")).toContain("data.json");
+  });
+
+  it("reports payload, reference and photo errors with locations", () => {
+    const broken: BackupData = {
+      ...data,
+      records: [
+        { ...data.records[0], payload: { amountMl: 0 } },
+        { ...data.records[1], id: "r3", petId: "nope" },
+      ],
+    };
+    const zip = packBackup(broken, new Map(), now, 2);
+    const result = unpackBackup(zip, schemas);
+    expect(result.ok).toBe(false);
+    if (!result.ok) {
+      expect(result.errors.some((e) => e.startsWith("records[0]") && e.includes("water"))).toBe(true);
+      expect(result.errors.some((e) => e.startsWith("records[1]") && e.includes("nope"))).toBe(true);
+      expect(result.errors.some((e) => e.includes("photos/ph1.jpg"))).toBe(true);
+    }
+  });
+
+  it("rejects a manifest from another app or bad schema rows", () => {
+    const zip = zipSync({
+      "manifest.json": strToU8(JSON.stringify({ app: "other", schemaVersion: 1, exportedAt: now, counts: { pets: 0, records: 0, photos: 0 } })),
+      "data.json": strToU8(JSON.stringify({ pets: [{ id: "p" }], records: [], photos: [], settings: [] })),
+    });
+    const result = unpackBackup(zip, schemas);
+    expect(result.ok).toBe(false);
+    if (!result.ok) {
+      expect(result.errors.some((e) => e.startsWith("manifest"))).toBe(true);
+      expect(result.errors.some((e) => e.startsWith("data"))).toBe(true);
+    }
+  });
+});

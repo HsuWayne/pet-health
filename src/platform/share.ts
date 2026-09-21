@@ -1,0 +1,29 @@
+export function canShareFiles(): boolean {
+  return typeof navigator !== "undefined" && typeof navigator.share === "function" && typeof navigator.canShare === "function";
+}
+
+/**
+ * iOS: Web Share sheet ("Save to Files" -> iCloud Drive).
+ * Desktop browsers without file sharing (dev / e2e only): fall back to a download link.
+ */
+export async function shareOrDownload(file: File): Promise<"shared" | "downloaded" | "cancelled"> {
+  if (canShareFiles() && navigator.canShare({ files: [file] })) {
+    try {
+      await navigator.share({ files: [file], title: file.name });
+      return "shared";
+    } catch (err) {
+      if (err instanceof DOMException && err.name === "AbortError") return "cancelled";
+      throw err;
+    }
+  }
+  const url = URL.createObjectURL(file);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = file.name;
+  a.style.display = "none";
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+  return "downloaded";
+}

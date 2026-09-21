@@ -39,4 +39,9 @@ export const photoRepo = {
     const rows = (await db.photos.toArray()) as unknown as StoredPhoto[];
     return rows.map(toPhoto);
   },
+  /** Row shape the photos table stores, for bulk restore; typed as Photo because the table is declared that way. */
+  rowFromBytes(meta: Omit<Photo, "blob">, bytes: Uint8Array): Photo {
+    const stored: StoredPhoto = { ...meta, bytes: bytes.slice().buffer, type: "image/jpeg" };
+    return stored as unknown as Photo;
+  },
 };

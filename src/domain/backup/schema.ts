@@ -1,0 +1,79 @@
+import { z } from "zod";
+
+const iso = z.iso.datetime({ offset: true });
+const day = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
+
+export const petSchema = z.object({
+  id: z.string().min(1),
+  name: z.string().min(1),
+  species: z.enum(["dog", "cat"]),
+  photoId: z.string().optional(),
+  birthday: day.optional(),
+  homecomingDate: day.optional(),
+  sex: z.enum(["male", "female", "unknown"]),
+  breed: z.string().optional(),
+  neutered: z.boolean().optional(),
+  chip: z
+    .object({ number: z.string(), brand: z.string().optional(), registeredAt: z.string().optional(), registeredBy: z.string().optional() })
+    .optional(),
+  chipHistory: z.array(z.object({ date: z.string(), event: z.string(), note: z.string().optional() })),
+  mother: z
+    .object({ chipNumber: z.string().optional(), breed: z.string().optional(), birthYear: z.number().optional(), litterNo: z.number().optional() })
+    .optional(),
+  anniversaries: z.array(z.object({ id: z.string(), name: z.string(), icon: z.string(), date: z.string(), remind: z.boolean() })),
+  archivedAt: iso.optional(),
+  createdAt: iso,
+  updatedAt: iso,
+  deletedAt: iso.optional(),
+});
+
+export const recordSchema = z.object({
+  id: z.string().min(1),
+  petId: z.string().min(1),
+  type: z.string().min(1),
+  occurredAt: iso,
+  endedAt: iso.optional(),
+  note: z.string().optional(),
+  photoIds: z.array(z.string()),
+  payload: z.record(z.string(), z.unknown()),
+  source: z.enum(["manual", "todo", "import"]),
+  scheduleId: z.string().optional(),
+  occurrenceKey: z.string().optional(),
+  createdAt: iso,
+  updatedAt: iso,
+  deletedAt: iso.optional(),
+});
+
+export const photoMetaSchema = z.object({
+  id: z.string().min(1),
+  width: z.int().min(1),
+  height: z.int().min(1),
+  byteSize: z.int().min(0),
+  createdAt: iso,
+});
+
+export const settingSchema = z.object({ key: z.string().min(1), value: z.unknown() });
+
+export const manifestSchema = z.object({
+  app: z.literal("pet-health"),
+  schemaVersion: z.int().min(1),
+  exportedAt: iso,
+  counts: z.object({ pets: z.int().min(0), records: z.int().min(0), photos: z.int().min(0) }),
+});
+
+export const backupDataSchema = z.object({
+  pets: z.array(petSchema),
+  records: z.array(recordSchema),
+  photos: z.array(photoMetaSchema),
+  settings: z.array(settingSchema),
+});
+
+export type BackupData = z.infer<typeof backupDataSchema>;
+export type BackupManifest = z.infer<typeof manifestSchema>;
+export type PhotoMeta = z.infer<typeof photoMetaSchema>;
+
+export interface BackupBundle {
+  manifest: BackupManifest;
+  data: BackupData;
+  photos: Map<string, Uint8Array>;
+}

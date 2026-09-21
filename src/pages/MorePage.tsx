@@ -1,4 +1,4 @@
-import { ChevronRight, PawPrint, SlidersHorizontal, type LucideIcon } from "lucide-react";
+import { ChevronRight, Database, PawPrint, SlidersHorizontal, type LucideIcon } from "lucide-react";
 import { Link } from "react-router";
 import { TopBar } from "@/app/TopBar";
 
@@ -12,6 +12,7 @@ interface Row {
 const ROWS: Row[] = [
   { to: "/more/pets", label: "寵物", icon: PawPrint, hint: "新增、編輯、封存" },
   { to: "/more/quick-record", label: "快速記錄設定", icon: SlidersHorizontal, hint: "快速記錄列顯示哪些型別" },
+  { to: "/more/backup", label: "備份與還原", icon: Database, hint: "匯出 zip 到「檔案」,或從備份還原" },
 ];
 
 export default function MorePage() {
