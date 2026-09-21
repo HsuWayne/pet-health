@@ -44,3 +44,13 @@ export function dayRangeIso(key: string): { from: string; to: string } {
   const end = new Date(start.getFullYear(), start.getMonth(), start.getDate(), 23, 59, 59, 999);
   return { from: start.toISOString(), to: end.toISOString() };
 }
+
+/** "45 分鐘" / "1 小時 20 分" / "1 小時"; empty string when end is not after start. */
+export function durationText(startIso: string, endIso: string): string {
+  const minutes = Math.round((new Date(endIso).getTime() - new Date(startIso).getTime()) / 60_000);
+  if (minutes <= 0) return "";
+  const h = Math.floor(minutes / 60);
+  const m = minutes % 60;
+  if (h === 0) return `${m} 分鐘`;
+  return m === 0 ? `${h} 小時` : `${h} 小時 ${m} 分`;
+}

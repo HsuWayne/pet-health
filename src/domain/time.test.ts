@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { dayKey, dayRangeIso, fromDayKey, fromLocalInputValue, isSameLocalDay, nowIso, toLocalInputValue } from "@/domain/time";
+import { dayKey, dayRangeIso, durationText, fromDayKey, fromLocalInputValue, isSameLocalDay, nowIso, toLocalInputValue } from "@/domain/time";
 
 describe("time", () => {
   it("nowIso returns ISO 8601 with Z", () => {
@@ -39,5 +39,12 @@ describe("time", () => {
     const { from, to } = dayRangeIso("2026-09-17");
     expect(from).toBe(new Date(2026, 8, 17, 0, 0, 0, 0).toISOString());
     expect(to).toBe(new Date(2026, 8, 17, 23, 59, 59, 999).toISOString());
+  });
+
+  it("durationText formats minutes and hours", () => {
+    expect(durationText("2026-09-17T01:00:00.000Z", "2026-09-17T01:45:00.000Z")).toBe("45 分鐘");
+    expect(durationText("2026-09-17T01:00:00.000Z", "2026-09-17T02:20:00.000Z")).toBe("1 小時 20 分");
+    expect(durationText("2026-09-17T01:00:00.000Z", "2026-09-17T02:00:00.000Z")).toBe("1 小時");
+    expect(durationText("2026-09-17T01:00:00.000Z", "2026-09-17T00:59:00.000Z")).toBe("");
   });
 });

@@ -8,6 +8,8 @@ import { peeType } from "./pee";
 import { litterCleanType } from "./litterClean";
 import { medicationType } from "./medication";
 import { skinType } from "./skin";
+import { outingType } from "./outing";
+import { vetVisitType } from "./vetVisit";
 import { noteType } from "./note";
 
 export { getRecordType, listRecordTypes, payloadSchemasByCode } from "./registry";
@@ -15,4 +17,16 @@ export type { Category, RecordFormProps, RecordFormValues, RecordTypeDef } from 
 export { CATEGORY_CLASS, CATEGORY_LABEL } from "./types";
 
 // Registration order == display order in pickers and settings.
-([feedingType, waterType, weightType, poopType, peeType, litterCleanType, medicationType, skinType, noteType] as RecordTypeDef[]).forEach(registerRecordType);
+([
+  feedingType,
+  waterType,
+  weightType,
+  poopType,
+  peeType,
+  litterCleanType,
+  medicationType,
+  skinType,
+  outingType,
+  vetVisitType,
+  noteType,
+] as RecordTypeDef[]).forEach(registerRecordType);
