@@ -7,6 +7,7 @@ import ExpensePage from "@/pages/ExpensePage";
 import MorePage from "@/pages/MorePage";
 import PetsPage from "@/pages/more/PetsPage";
 import PetFormPage from "@/pages/more/PetFormPage";
+import QuickRecordSettingsPage from "@/pages/more/QuickRecordSettingsPage";
 
 export const router = createBrowserRouter([
   {
@@ -24,6 +25,7 @@ export const router = createBrowserRouter([
           { path: "pets", element: <PetsPage /> },
           { path: "pets/new", element: <PetFormPage /> },
           { path: "pets/:petId", element: <PetFormPage /> },
+          { path: "quick-record", element: <QuickRecordSettingsPage /> },
         ],
       },
     ],

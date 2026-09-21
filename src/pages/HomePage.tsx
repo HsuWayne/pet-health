@@ -5,6 +5,7 @@ import { TopBar } from "@/app/TopBar";
 import { EmptyState } from "@/components/EmptyState";
 import { PetSwitcher } from "@/components/PetSwitcher";
 import { Fab } from "@/components/record/Fab";
+import { QuickRecordBar } from "@/components/record/QuickRecordBar";
 import { RecordCard } from "@/components/record/RecordCard";
 import { useRecordSheet } from "@/components/record/RecordSheetProvider";
 import { recordRepo } from "@/data/repos/recordRepo";
@@ -46,6 +47,11 @@ export default function HomePage() {
       <TopBar title="首頁" />
       <main className="space-y-6 px-4">
         <PetSwitcher pets={pets} selection={selection} onSelect={(id) => void select(id)} />
+        {pet ? (
+          <QuickRecordBar pet={pet} />
+        ) : (
+          <p className="px-1 text-sm text-muted-foreground">選擇一隻寵物即可使用快速記錄。</p>
+        )}
         <section>
           <h2 className="mb-2 px-1 font-heading text-base">最近紀錄</h2>
           {recent && recent.length === 0 && <p className="px-1 text-sm text-muted-foreground">還沒有紀錄,按右下角的 + 開始。</p>}
