@@ -33,6 +33,13 @@ export default function CalendarPage() {
   const petQuery = selection === ALL_PETS ? null : selection;
   const petName = (r: PetRecord) => (selection === ALL_PETS ? pets.find((p) => p.id === r.petId)?.name : undefined);
 
+  function goToMonth(delta: number) {
+    const next = shiftMonth(ym.year, ym.month, delta);
+    setYm(next);
+    const isCurrentMonth = next.year === today.getFullYear() && next.month === today.getMonth() + 1;
+    setSelectedDay(isCurrentMonth ? dayKey(today) : `${next.year}-${String(next.month).padStart(2, "0")}-01`);
+  }
+
   const monthRecords = useLiveQuery(() => {
     if (!selection || mode !== "month") return Promise.resolve([] as PetRecord[]);
     const { from, to } = monthRange(ym.year, ym.month);
@@ -67,7 +74,7 @@ export default function CalendarPage() {
         {mode === "month" && (
           <>
             <div className="flex items-center justify-between">
-              <button type="button" aria-label="上個月" onClick={() => setYm(shiftMonth(ym.year, ym.month, -1))} className="flex size-11 cursor-pointer items-center justify-center rounded-pill active:bg-muted">
+              <button type="button" aria-label="上個月" onClick={() => goToMonth(-1)} className="flex size-11 cursor-pointer items-center justify-center rounded-pill active:bg-muted">
                 <ChevronLeft size={24} />
               </button>
               <div className="flex items-center gap-2">
@@ -78,12 +85,12 @@ export default function CalendarPage() {
                     setYm({ year: today.getFullYear(), month: today.getMonth() + 1 });
                     setSelectedDay(dayKey(today));
                   }}
-                  className="h-8 cursor-pointer rounded-pill bg-primary-soft px-3 text-xs font-semibold text-primary-foreground"
+                  className="h-11 cursor-pointer rounded-pill bg-primary-soft px-4 text-sm font-semibold text-primary-foreground"
                 >
                   今天
                 </button>
               </div>
-              <button type="button" aria-label="下個月" onClick={() => setYm(shiftMonth(ym.year, ym.month, 1))} className="flex size-11 cursor-pointer items-center justify-center rounded-pill active:bg-muted">
+              <button type="button" aria-label="下個月" onClick={() => goToMonth(1)} className="flex size-11 cursor-pointer items-center justify-center rounded-pill active:bg-muted">
                 <ChevronRight size={24} />
               </button>
             </div>
