@@ -72,4 +72,12 @@ describe("recordRepo", () => {
     expect((await recordRepo.get(r.id))?.deletedAt).toBeTruthy();
     expect(await recordRepo.listRecent("p1", 10)).toEqual([]);
   });
+
+  it("softDelete releases occurrenceKey so the same occurrence can be recorded again", async () => {
+    const first = await recordRepo.add(rec("p1", "2026-09-17T01:00:00.000Z", "water", { occurrenceKey: "s1:2026-09-17" }));
+    await recordRepo.softDelete(first.id);
+    const deleted = await recordRepo.get(first.id);
+    expect(Object.hasOwn(deleted!, "occurrenceKey")).toBe(false);
+    await expect(recordRepo.add(rec("p1", "2026-09-17T02:00:00.000Z", "water", { occurrenceKey: "s1:2026-09-17" }))).resolves.toBeTruthy();
+  });
 });

@@ -19,7 +19,9 @@ export const recordRepo = {
   },
   async softDelete(id: string): Promise<void> {
     const now = nowIso();
-    await db.records.update(id, { deletedAt: now, updatedAt: now });
+    // Release the &occurrenceKey unique index (Dexie deletes a key set to undefined),
+    // otherwise the same schedule occurrence could never be recorded again.
+    await db.records.update(id, { deletedAt: now, updatedAt: now, occurrenceKey: undefined });
   },
   get(id: string): Promise<PetRecord | undefined> {
     return db.records.get(id);
