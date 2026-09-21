@@ -41,9 +41,11 @@ export default function QuickRecordSettingsPage() {
   const others = all.filter((d) => !d.species.includes(species));
 
   function toggle(code: string) {
-    const next = codes.includes(code) ? codes.filter((c) => c !== code) : [...codes, code];
-    // Keep registry order so the bar is stable.
-    void setCodes(all.map((d) => d.code).filter((c) => next.includes(c)));
+    void setCodes((current) => {
+      const next = current.includes(code) ? current.filter((c) => c !== code) : [...current, code];
+      // Keep registry order so the bar is stable.
+      return all.map((d) => d.code).filter((c) => next.includes(c));
+    });
   }
 
   return (
