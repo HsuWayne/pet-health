@@ -31,8 +31,7 @@ function Section({ title, children }: { title: string; children: ReactNode }) {
   );
 }
 
-export default function PetFormPage() {
-  const { petId } = useParams();
+function PetFormBody({ petId }: { petId: string | undefined }) {
   const navigate = useNavigate();
   const isEdit = Boolean(petId);
   const pet = useLiveQuery(() => (petId ? petRepo.get(petId) : Promise.resolve(undefined)), [petId]);
@@ -291,4 +290,9 @@ export default function PetFormPage() {
       />
     </>
   );
+}
+
+export default function PetFormPage() {
+  const { petId } = useParams();
+  return <PetFormBody key={petId ?? "new"} petId={petId} />;
 }
