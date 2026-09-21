@@ -873,6 +873,10 @@ export interface RecordTypeDef<P extends Record<string, unknown> = Record<string
   label: string;
   icon: LucideIcon;
   category: Category;
+  /**
+   * Species this type is shown for by default (type picker, quick-record defaults).
+   * Never used to reject a save: users may enable any type per species in settings.
+   */
   species: Species[];
   /** Show an "ended at" field (outing). */
   hasDuration?: boolean;
@@ -6464,4 +6468,18 @@ git commit -m "docs: document M1 features and rules, mark M1 plan complete"
 - `npm run typecheck`、`npm run test`、`npm run build`、`npm run test:e2e` 全綠。
 - 部署後的 iPhone 主畫面 App 通過 Task 14 Step 4 的 1–7 項;第 8 項開始計 S2 的 7 天。
 - 規劃文件第 9 章 M1 範圍逐項對應:寵物清單與切換列(Task 8)、寵物基本資料全欄位(Task 8)、註冊表與 11 型(Task 2–6)、時間軸 / 月曆色點 / 當日清單(Task 11)、快速記錄列與設定(Task 10)、拍照附加與檢視(Task 7、9)、備份匯出與還原(Task 12)、醫療免責文字(Task 5)。
-- M2 接手點:`schedules` 表、`occurrencesOn()`、今日待辦元件、ICS 匯出;`records.occurrenceKey` 唯一索引與 `source: "todo"` 已在 M1 就位。
+- M2 接手點:`schedules` 表、`occurrencesOn()`、今日待辦元件、ICS 匯出;`records.occurrenceKey` 唯一索引與 `source: "todo"` 已在 M1 就位。`recordRepo.softDelete` 會一併清掉 `occurrenceKey`,同一 occurrence 可再次寫入。
+
+## 審查後修正(2026-09-21,整分支審查)
+
+整分支審查後追加的修正 commit;本計畫各 Task 的程式碼區塊以這些 commit 的實際內容為準:
+
+- `4a7ec19` 寵物編輯可清空可選欄位:`petForm.ts` 新增 `toPetPatch()`(每個可選 key 明確送 `undefined`),`PetFormPage` 編輯路徑改用。
+- `95d669f` `RecordTypeDef.species` 只決定預設可見性:`RecordSheet` 移除物種拒存;寵物 chip 在目前寵物不在名單時退回全部寵物;`RecordSheetProvider` 全部模式選第一隻符合物種的寵物;`CalendarPage` 篩選加入已載入紀錄中出現的型別;新增 e2e「貓開啟出去玩可儲存」。
+- `c4b0a20` 編輯紀錄只送 `occurredAt/endedAt/note/payload/photoIds`(`recordForm.ts` `editPatch()`),不覆寫 `source` 與識別欄位。
+- `b85ca41` 手勢 / 背景關閉抽屜也走 `cancel()`,清掉本次新增未儲存的照片。
+- `bfcf5fc` `unpackBackup(bytes, schemas, currentSchemaVersion)` 拒絕 `schemaVersion` 較新的備份;payload schema 查表改用 `Object.hasOwn`。
+- `f396681`、`b8181d1` 「全部」模式的首頁 / 日曆只計入未封存寵物的紀錄;最近紀錄先取 30 筆再過濾取 3。
+- `97e781b` `recordRepo.softDelete` 一併清掉 `occurrenceKey`。
+
+延後項目(記錄於 ledger,M2 前處理):`photoRepo.sweepOrphans()`、路由層 `React.lazy` 拆 877 kB 主 chunk、`listRecent` 支援 petIds 過濾、匯出前 `backupDataSchema` 自檢。
