@@ -6220,7 +6220,7 @@ export function BackupStatusCard({ hasData }: { hasData: boolean }) {
     <div role="status" aria-label="備份提醒" className={`flex items-center gap-3 rounded-card p-4 ${tone}`}>
       <TriangleAlert size={22} aria-hidden="true" className="shrink-0" />
       <p className="flex-1 text-sm">{status.message}</p>
-      <Link to="/more/backup" className="h-9 shrink-0 rounded-pill bg-card px-3 text-sm font-semibold leading-9 text-foreground shadow-card">
+      <Link to="/more/backup" className="h-11 shrink-0 rounded-pill bg-card px-3 text-sm font-semibold leading-11 text-foreground shadow-card">
         立即備份
       </Link>
     </div>
@@ -6294,7 +6294,7 @@ export default function HomePage() {
   return (
     <>
       <TopBar title="首頁" />
-      <main className="space-y-5 px-4">
+      <main className="space-y-5 px-4 pb-20">
         <PetSwitcher pets={pets} selection={selection} onSelect={(id) => void select(id)} />
 
         {pet ? (
@@ -6339,7 +6339,7 @@ export default function HomePage() {
         <section>
           <div className="mb-2 flex items-center justify-between px-1">
             <h2 className="font-heading text-base">最近紀錄</h2>
-            <Link to="/calendar" className="text-sm font-semibold text-primary-strong">
+            <Link to="/calendar" className="inline-flex min-h-11 items-center px-2 -mr-2 text-sm font-semibold text-primary-strong">
               查看全部
             </Link>
           </div>
