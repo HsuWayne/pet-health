@@ -1,13 +1,35 @@
-import { Ellipsis } from "lucide-react";
+import { ChevronRight, PawPrint, type LucideIcon } from "lucide-react";
+import { Link } from "react-router";
 import { TopBar } from "@/app/TopBar";
-import { EmptyState } from "@/components/EmptyState";
+
+interface Row {
+  to: string;
+  label: string;
+  icon: LucideIcon;
+  hint: string;
+}
+
+const ROWS: Row[] = [{ to: "/more/pets", label: "寵物", icon: PawPrint, hint: "新增、編輯、封存" }];
 
 export default function MorePage() {
   return (
     <>
       <TopBar title="更多" />
       <main className="px-4">
-        <EmptyState icon={Ellipsis} title="更多" description="寵物、提醒、備份與設定(M1)" />
+        <ul className="overflow-hidden rounded-card bg-card shadow-card">
+          {ROWS.map(({ to, label, icon: Icon, hint }) => (
+            <li key={to} className="border-b border-border last:border-b-0">
+              <Link to={to} className="flex min-h-14 cursor-pointer items-center gap-3 px-4 transition-colors active:bg-muted">
+                <Icon size={22} aria-hidden="true" className="text-primary" />
+                <span className="flex-1">
+                  <span className="block font-semibold">{label}</span>
+                  <span className="block text-xs text-muted-foreground">{hint}</span>
+                </span>
+                <ChevronRight size={20} aria-hidden="true" className="text-muted-foreground" />
+              </Link>
+            </li>
+          ))}
+        </ul>
       </main>
     </>
   );

@@ -5,6 +5,8 @@ import CalendarPage from "@/pages/CalendarPage";
 import ReportPage from "@/pages/ReportPage";
 import ExpensePage from "@/pages/ExpensePage";
 import MorePage from "@/pages/MorePage";
+import PetsPage from "@/pages/more/PetsPage";
+import PetFormPage from "@/pages/more/PetFormPage";
 
 export const router = createBrowserRouter([
   {
@@ -17,7 +19,12 @@ export const router = createBrowserRouter([
       { path: "expense", element: <ExpensePage /> },
       {
         path: "more",
-        children: [{ index: true, element: <MorePage /> }],
+        children: [
+          { index: true, element: <MorePage /> },
+          { path: "pets", element: <PetsPage /> },
+          { path: "pets/new", element: <PetFormPage /> },
+          { path: "pets/:petId", element: <PetFormPage /> },
+        ],
       },
     ],
   },

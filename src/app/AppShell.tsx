@@ -1,4 +1,5 @@
 import { Outlet } from "react-router";
+import { Toaster } from "@/components/ui/sonner";
 import { BottomNav } from "./BottomNav";
 import { InstallHint } from "./InstallHint";
 import { UpdatePrompt } from "./UpdatePrompt";
@@ -10,6 +11,7 @@ export function AppShell() {
       <Outlet />
       <BottomNav />
       <UpdatePrompt />
+      <Toaster position="top-center" />
     </div>
   );
 }
