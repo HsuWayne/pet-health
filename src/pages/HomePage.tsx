@@ -60,7 +60,7 @@ export default function HomePage() {
   return (
     <>
       <TopBar title="首頁" />
-      <main className="space-y-5 px-4">
+      <main className="space-y-5 px-4 pb-20">
         <PetSwitcher pets={pets} selection={selection} onSelect={(id) => void select(id)} />
 
         {pet ? (
@@ -105,7 +105,7 @@ export default function HomePage() {
         <section>
           <div className="mb-2 flex items-center justify-between px-1">
             <h2 className="font-heading text-base">最近紀錄</h2>
-            <Link to="/calendar" className="text-sm font-semibold text-primary-strong">
+            <Link to="/calendar" className="inline-flex min-h-11 items-center px-2 -mr-2 text-sm font-semibold text-primary-strong">
               查看全部
             </Link>
           </div>
