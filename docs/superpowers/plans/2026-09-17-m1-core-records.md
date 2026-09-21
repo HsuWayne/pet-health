@@ -183,7 +183,7 @@ M1 額外的全域約定(承接 M0):
   - `photoRepo.listAll(): Promise<Photo[]>`
   - `time.ts` 新增:`toLocalInputValue(iso): string`(→ `YYYY-MM-DDTHH:mm`)、`fromLocalInputValue(v): string`(→ ISO)、`fromDayKey(dayKey): Date`(本地 00:00)、`dayRangeIso(dayKey): { from: string; to: string }`(本地當天 00:00:00.000 與 23:59:59.999 的 ISO)
 
-- [ ] **Step 1: 寫失敗測試(time)**
+- [x] **Step 1: 寫失敗測試(time)**
 
 在 `src/domain/time.test.ts` 的 `describe("time")` 內追加:
 ```ts
@@ -209,7 +209,7 @@ M1 額外的全域約定(承接 M0):
 import { dayKey, dayRangeIso, fromDayKey, fromLocalInputValue, isSameLocalDay, nowIso, toLocalInputValue } from "@/domain/time";
 ```
 
-- [ ] **Step 2: 寫失敗測試(三個 repo)**
+- [x] **Step 2: 寫失敗測試(三個 repo)**
 
 `src/data/repos/petRepo.test.ts`:
 ```ts
@@ -372,14 +372,14 @@ describe("photoRepo", () => {
 });
 ```
 
-- [ ] **Step 3: 執行,確認失敗**
+- [x] **Step 3: 執行,確認失敗**
 
 ```powershell
 npm run test
 ```
 Expected: FAIL,找不到 `@/data/repos/petRepo` 等模組;time.test 找不到 `toLocalInputValue`。
 
-- [ ] **Step 4: 實作 time.ts 追加**
+- [x] **Step 4: 實作 time.ts 追加**
 
 在 `src/domain/time.ts` 末尾加:
 ```ts
@@ -411,7 +411,7 @@ export function dayRangeIso(key: string): { from: string; to: string } {
 }
 ```
 
-- [ ] **Step 5: 實作 types.ts(整檔覆蓋)**
+- [x] **Step 5: 實作 types.ts(整檔覆蓋)**
 
 `src/data/types.ts`:
 ```ts
@@ -505,7 +505,7 @@ export interface Photo {
 }
 ```
 
-- [ ] **Step 6: 實作 db.ts(整檔覆蓋)**
+- [x] **Step 6: 實作 db.ts(整檔覆蓋)**
 
 `src/data/db.ts`:
 ```ts
@@ -538,7 +538,7 @@ export const db = new AppDB();
 export const SCHEMA_VERSION = 2;
 ```
 
-- [ ] **Step 7: 實作三個 repo**
+- [x] **Step 7: 實作三個 repo**
 
 `src/data/repos/petRepo.ts`:
 ```ts
@@ -658,7 +658,7 @@ export const photoRepo = {
 };
 ```
 
-- [ ] **Step 8: 執行,確認通過**
+- [x] **Step 8: 執行,確認通過**
 
 ```powershell
 npm run test
@@ -668,7 +668,7 @@ Expected: 全部通過(time 7、petRepo 3、recordRepo 6、photoRepo 2,加 M0 �
 
 若 `photoRepo` 測試出現 `DataCloneError`(fake-indexeddb 無法 structured-clone `Blob`),在 `src/test/setup.ts` 加一行 `import "fake-indexeddb/auto";` 之前先確認 Node 版本 ≥ 20(`node -v`);Node 20 的 `structuredClone` 支援 `Blob`。若仍失敗,把 `photoRepo.add` 改為存 `bytes: ArrayBuffer`(`await blob.arrayBuffer()`)並在 `get` 時包回 `new Blob([bytes], { type: "image/jpeg" })`,`Photo` 介面對外仍回傳 `blob`。這是唯一允許的偏離。
 
-- [ ] **Step 9: Commit**
+- [x] **Step 9: Commit**
 
 ```powershell
 git add -A
@@ -701,14 +701,14 @@ git commit -m "feat: add pets, records and photos tables with repositories"
   - `formUtils`:`toNumberOrUndefined`, `toIntOrUndefined`, `roundTo1`, `emptyToUndefined`, `payloadError(form, key)`
   - `<CategoryDot category size? />`
 
-- [ ] **Step 1: 安裝 M1 套件**
+- [x] **Step 1: 安裝 M1 套件**
 
 ```powershell
 npm i zod@^4.6.0 react-hook-form@^7.88.0 @hookform/resolvers@^5.9.0 date-fns@^4.4.0 browser-image-compression@^2.0.2 fflate@^0.8.2
 ```
 Expected: 無 ERESOLVE。`@hookform/resolvers` 5.x 支援 zod 4。
 
-- [ ] **Step 2: 寫失敗測試**
+- [x] **Step 2: 寫失敗測試**
 
 `src/record-types/registry.test.ts`:
 ```ts
@@ -817,14 +817,14 @@ describe("formUtils", () => {
 });
 ```
 
-- [ ] **Step 3: 執行,確認失敗**
+- [x] **Step 3: 執行,確認失敗**
 
 ```powershell
 npm run test
 ```
 Expected: FAIL,找不到 `@/record-types/registry`、`@/record-types/weight`、`@/components/form/formUtils`。
 
-- [ ] **Step 4: 實作型別與註冊表**
+- [x] **Step 4: 實作型別與註冊表**
 
 `src/record-types/types.ts`:
 ```ts
@@ -921,7 +921,7 @@ export function _resetRegistry(): void {
 }
 ```
 
-- [ ] **Step 5: 實作表單共用元件**
+- [x] **Step 5: 實作表單共用元件**
 
 `src/components/form/formUtils.ts`:
 ```ts
@@ -1079,7 +1079,7 @@ export function CategoryDot({ category, size = 8 }: { category: Category; size?:
 }
 ```
 
-- [ ] **Step 6: 實作 note 與 weight**
+- [x] **Step 6: 實作 note 與 weight**
 
 `src/record-types/note.tsx`:
 ```tsx
@@ -1164,7 +1164,7 @@ export { CATEGORY_CLASS, CATEGORY_LABEL } from "./types";
 ([weightType, noteType] as RecordTypeDef[]).forEach(registerRecordType);
 ```
 
-- [ ] **Step 7: 執行,確認通過**
+- [x] **Step 7: 執行,確認通過**
 
 ```powershell
 npm run test
@@ -1172,7 +1172,7 @@ npm run typecheck
 ```
 Expected: registry 4、weight 2、formUtils 3 全過;typecheck 無錯。若 `form.register("payload.kg")` 型別報錯(`Path<RecordFormValues>` 不接受樣板字串),把 `RecordFormValues.payload` 改為 `Record<string, any>` 並在該行加 `// eslint-disable-next-line @typescript-eslint/no-explicit-any` 註解,其他不變。
 
-- [ ] **Step 8: Commit**
+- [x] **Step 8: Commit**
 
 ```powershell
 git add -A
@@ -1193,7 +1193,7 @@ git commit -m "feat: add record type registry, shared form controls, note and we
 - Consumes:`RecordTypeDef`、`RecordFormProps`、`Field`、`ChoiceChips`、`formUtils`(Task 2);shadcn `Input`;react-hook-form `Controller`。
 - Produces:`feedingType`、`waterType`、`medicationType`(codes `feeding` / `water` / `medication`),已登記。
 
-- [ ] **Step 1: 寫失敗測試**
+- [x] **Step 1: 寫失敗測試**
 
 `src/record-types/feeding.test.ts`:
 ```ts
@@ -1272,14 +1272,14 @@ describe("medication type", () => {
 });
 ```
 
-- [ ] **Step 2: 執行,確認失敗**
+- [x] **Step 2: 執行,確認失敗**
 
 ```powershell
 npm run test
 ```
 Expected: FAIL,找不到三個模組。
 
-- [ ] **Step 3: 實作三個模組**
+- [x] **Step 3: 實作三個模組**
 
 `src/record-types/feeding.tsx`:
 ```tsx
@@ -1489,7 +1489,7 @@ export const medicationType: RecordTypeDef<MedicationPayload> = {
 };
 ```
 
-- [ ] **Step 4: 登記**
+- [x] **Step 4: 登記**
 
 `src/record-types/index.ts` 改為:
 ```ts
@@ -1509,7 +1509,7 @@ export { CATEGORY_CLASS, CATEGORY_LABEL } from "./types";
 ([feedingType, waterType, weightType, medicationType, noteType] as RecordTypeDef[]).forEach(registerRecordType);
 ```
 
-- [ ] **Step 5: 執行,確認通過**
+- [x] **Step 5: 執行,確認通過**
 
 ```powershell
 npm run test
@@ -1517,7 +1517,7 @@ npm run typecheck
 ```
 Expected: feeding 2、water 2、medication 2 通過;typecheck 無錯。
 
-- [ ] **Step 6: Commit**
+- [x] **Step 6: Commit**
 
 ```powershell
 git add -A
@@ -1538,7 +1538,7 @@ git commit -m "feat: add feeding, water and medication record types"
 - Consumes:`RecordTypeDef`、`Field`、`ChoiceChips`、`ScalePicker`、`formUtils`(Task 2);shadcn `Input`、`Switch`;`Controller`。
 - Produces:`poopType`、`peeType`、`litterCleanType`(codes `poop` / `pee` / `litter_clean`);`PEE_FREQUENCY_LABEL: Record<"normal"|"more"|"less", string>`。
 
-- [ ] **Step 1: 寫失敗測試**
+- [x] **Step 1: 寫失敗測試**
 
 `src/record-types/poop.test.ts`:
 ```ts
@@ -1610,14 +1610,14 @@ describe("litter_clean type", () => {
 });
 ```
 
-- [ ] **Step 2: 執行,確認失敗**
+- [x] **Step 2: 執行,確認失敗**
 
 ```powershell
 npm run test
 ```
 Expected: FAIL,找不到三個模組。
 
-- [ ] **Step 3: 實作**
+- [x] **Step 3: 實作**
 
 `src/record-types/poop.tsx`:
 ```tsx
@@ -1771,7 +1771,7 @@ export const litterCleanType: RecordTypeDef<LitterCleanPayload> = {
 };
 ```
 
-- [ ] **Step 4: 登記**
+- [x] **Step 4: 登記**
 
 `src/record-types/index.ts` 改為:
 ```ts
@@ -1794,7 +1794,7 @@ export { CATEGORY_CLASS, CATEGORY_LABEL } from "./types";
 ([feedingType, waterType, weightType, poopType, peeType, litterCleanType, medicationType, noteType] as RecordTypeDef[]).forEach(registerRecordType);
 ```
 
-- [ ] **Step 5: 執行,確認通過**
+- [x] **Step 5: 執行,確認通過**
 
 ```powershell
 npm run test
@@ -1802,7 +1802,7 @@ npm run typecheck
 ```
 Expected: poop 2、pee 2、litter_clean 2 通過;typecheck 無錯。
 
-- [ ] **Step 6: Commit**
+- [x] **Step 6: Commit**
 
 ```powershell
 git add -A
@@ -1830,7 +1830,7 @@ git commit -m "feat: add poop, pee and litter_clean record types"
   - `<ToggleChips options value onChange ariaLabel />`(`value: string[]`)
   - `skinType`(code `skin`)
 
-- [ ] **Step 1: 寫失敗測試**
+- [x] **Step 1: 寫失敗測試**
 
 `src/record-types/skinCodes.test.ts`:
 ```ts
@@ -1887,14 +1887,14 @@ describe("skin type", () => {
 });
 ```
 
-- [ ] **Step 2: 執行,確認失敗**
+- [x] **Step 2: 執行,確認失敗**
 
 ```powershell
 npm run test
 ```
 Expected: FAIL,找不到 `@/record-types/skinCodes`、`@/record-types/skin`。
 
-- [ ] **Step 3: 實作代碼表**
+- [x] **Step 3: 實作代碼表**
 
 `src/record-types/skinCodes.ts`:
 ```ts
@@ -1984,7 +1984,7 @@ export function symptomLabel(code: string): string {
 }
 ```
 
-- [ ] **Step 4: 實作 ToggleChips 與 skin 模組**
+- [x] **Step 4: 實作 ToggleChips 與 skin 模組**
 
 `src/components/form/ToggleChips.tsx`:
 ```tsx
@@ -2117,7 +2117,7 @@ export const skinType: RecordTypeDef<SkinPayload> = {
 };
 ```
 
-- [ ] **Step 5: 登記**
+- [x] **Step 5: 登記**
 
 `src/record-types/index.ts` 改為:
 ```ts
@@ -2141,7 +2141,7 @@ export { CATEGORY_CLASS, CATEGORY_LABEL } from "./types";
 ([feedingType, waterType, weightType, poopType, peeType, litterCleanType, medicationType, skinType, noteType] as RecordTypeDef[]).forEach(registerRecordType);
 ```
 
-- [ ] **Step 6: 執行,確認通過**
+- [x] **Step 6: 執行,確認通過**
 
 ```powershell
 npm run test
@@ -2149,7 +2149,7 @@ npm run typecheck
 ```
 Expected: skinCodes 3、skin 2 通過;typecheck 無錯。
 
-- [ ] **Step 7: Commit**
+- [x] **Step 7: Commit**
 
 ```powershell
 git add -A
@@ -2175,7 +2175,7 @@ git commit -m "feat: add skin record type with itch scale, body parts and discla
   - `outingType`(code `outing`,`hasDuration: true`,`species: ["dog"]`)、`vetVisitType`(code `vet_visit`)
   - `@/record-types` 登記順序(= 選單順序):`feeding, water, weight, poop, pee, litter_clean, medication, skin, outing, vet_visit, note`
 
-- [ ] **Step 1: 寫失敗測試**
+- [x] **Step 1: 寫失敗測試**
 
 `src/domain/time.test.ts` 的 `describe("time")` 內追加(import 加上 `durationText`):
 ```ts
@@ -2274,14 +2274,14 @@ describe("record type index", () => {
 });
 ```
 
-- [ ] **Step 2: 執行,確認失敗**
+- [x] **Step 2: 執行,確認失敗**
 
 ```powershell
 npm run test
 ```
 Expected: FAIL,找不到 `durationText`、`@/record-types/outing`、`@/record-types/vetVisit`;index.test 的順序斷言失敗。
 
-- [ ] **Step 3: 實作 durationText**
+- [x] **Step 3: 實作 durationText**
 
 在 `src/domain/time.ts` 末尾加:
 ```ts
@@ -2296,7 +2296,7 @@ export function durationText(startIso: string, endIso: string): string {
 }
 ```
 
-- [ ] **Step 4: 實作兩個模組**
+- [x] **Step 4: 實作兩個模組**
 
 `src/record-types/outing.tsx`:
 ```tsx
@@ -2455,7 +2455,7 @@ export const vetVisitType: RecordTypeDef<VetVisitPayload> = {
 };
 ```
 
-- [ ] **Step 5: index.ts 最終版**
+- [x] **Step 5: index.ts 最終版**
 
 `src/record-types/index.ts`:
 ```ts
@@ -2493,7 +2493,7 @@ export { CATEGORY_CLASS, CATEGORY_LABEL } from "./types";
 ] as RecordTypeDef[]).forEach(registerRecordType);
 ```
 
-- [ ] **Step 6: 執行,確認通過**
+- [x] **Step 6: 執行,確認通過**
 
 ```powershell
 npm run test
@@ -2501,7 +2501,7 @@ npm run typecheck
 ```
 Expected: time 8、outing 3、vetVisit 2、index 3 通過;typecheck 無錯。
 
-- [ ] **Step 7: Commit**
+- [x] **Step 7: Commit**
 
 ```powershell
 git add -A
@@ -2531,7 +2531,7 @@ git commit -m "feat: add outing and vet_visit types and finalize the 11-type reg
   - `<PhotoViewer photoId onClose />`(`photoId` 為 `undefined` 時不顯示)
   - `<PhotoPicker value: string[] onChange(ids) max? />` — **只呼叫 `onChange`,不刪資料庫裡的照片**;新增的照片已寫入 `photos` 表,由使用它的畫面在「取消 / 儲存」時決定要刪哪些(見 Task 8、9)。
 
-- [ ] **Step 1: 寫失敗測試**
+- [x] **Step 1: 寫失敗測試**
 
 `src/platform/imageCompress.test.ts`:
 ```ts
@@ -2560,14 +2560,14 @@ describe("compressToJpeg", () => {
 });
 ```
 
-- [ ] **Step 2: 執行,確認失敗**
+- [x] **Step 2: 執行,確認失敗**
 
 ```powershell
 npm run test
 ```
 Expected: FAIL,找不到 `@/platform/imageCompress`。
 
-- [ ] **Step 3: 實作 platform**
+- [x] **Step 3: 實作 platform**
 
 `src/platform/imageCompress.ts`:
 ```ts
@@ -2634,7 +2634,7 @@ export function pickImage(source: "camera" | "library"): Promise<File | null> {
 }
 ```
 
-- [ ] **Step 4: 實作 hook 與元件**
+- [x] **Step 4: 實作 hook 與元件**
 
 `src/hooks/usePhotoUrl.ts`:
 ```ts
@@ -2826,7 +2826,7 @@ export function PhotoPicker({ value, onChange, max = 4 }: PhotoPickerProps) {
 }
 ```
 
-- [ ] **Step 5: 執行,確認通過**
+- [x] **Step 5: 執行,確認通過**
 
 ```powershell
 npm run test
@@ -2835,7 +2835,7 @@ npm run build
 ```
 Expected: imageCompress 2 通過;typecheck、build 無錯(`browser-image-compression` 的 worker 由 Vite 內嵌,build 不需額外設定)。
 
-- [ ] **Step 6: Commit**
+- [x] **Step 6: Commit**
 
 ```powershell
 git add -A
@@ -2871,7 +2871,7 @@ git commit -m "feat: add photo pipeline with camera picker, jpeg compression and
   - `petFormSchema`、`PetFormValues`、`EMPTY_PET_FORM`、`toFormValues(pet)`、`toPetInput(values, photoId)`
   - 路由:`/more/pets`、`/more/pets/new`、`/more/pets/:petId`
 
-- [ ] **Step 1: 寫失敗測試(domain)**
+- [x] **Step 1: 寫失敗測試(domain)**
 
 `src/domain/pet.test.ts`:
 ```ts
@@ -2981,7 +2981,7 @@ describe("pet form mapping", () => {
 });
 ```
 
-- [ ] **Step 2: 寫失敗的 e2e**
+- [x] **Step 2: 寫失敗的 e2e**
 
 `tests/e2e/pets.spec.ts`:
 ```ts
@@ -3021,7 +3021,7 @@ test("validation blocks an empty name", async ({ page }) => {
 });
 ```
 
-- [ ] **Step 3: 執行,確認失敗**
+- [x] **Step 3: 執行,確認失敗**
 
 ```powershell
 npm run test
@@ -3029,7 +3029,7 @@ npm run test:e2e
 ```
 Expected: 單元測試找不到 `@/domain/pet`、`@/pages/more/petForm`;e2e 找不到連結「寵物」。
 
-- [ ] **Step 4: 實作 domain/pet.ts**
+- [x] **Step 4: 實作 domain/pet.ts**
 
 `src/domain/pet.ts`:
 ```ts
@@ -3079,7 +3079,7 @@ export function defaultQuickTypes(species: Species): string[] {
 }
 ```
 
-- [ ] **Step 5: 實作 petForm.ts**
+- [x] **Step 5: 實作 petForm.ts**
 
 `src/pages/more/petForm.ts`:
 ```ts
@@ -3197,14 +3197,14 @@ export function toPetInput(v: PetFormValues, photoId: string | undefined): NewPe
 }
 ```
 
-- [ ] **Step 6: 執行單元測試,確認通過**
+- [x] **Step 6: 執行單元測試,確認通過**
 
 ```powershell
 npm run test
 ```
 Expected: pet 5、petForm 4 通過。
 
-- [ ] **Step 7: hooks 與共用元件**
+- [x] **Step 7: hooks 與共用元件**
 
 `src/hooks/usePets.ts`:
 ```ts
@@ -3365,7 +3365,7 @@ export function ConfirmDialog({ open, onOpenChange, title, description, confirmL
 }
 ```
 
-- [ ] **Step 8: 寵物清單頁**
+- [x] **Step 8: 寵物清單頁**
 
 `src/pages/more/PetsPage.tsx`:
 ```tsx
@@ -3451,7 +3451,7 @@ export default function PetsPage() {
 }
 ```
 
-- [ ] **Step 9: 寵物表單頁**
+- [x] **Step 9: 寵物表單頁**
 
 `src/pages/more/PetFormPage.tsx`:
 ```tsx
@@ -3757,7 +3757,7 @@ export default function PetFormPage() {
 }
 ```
 
-- [ ] **Step 10: 更多頁與路由**
+- [x] **Step 10: 更多頁與路由**
 
 `src/pages/MorePage.tsx` 改為:
 ```tsx
@@ -3838,7 +3838,7 @@ export function AppShell() {
 }
 ```
 
-- [ ] **Step 11: 執行**
+- [x] **Step 11: 執行**
 
 ```powershell
 npm run typecheck
@@ -3847,7 +3847,7 @@ npm run test:e2e
 ```
 Expected: typecheck 無錯;單元測試全過;e2e 含 `pets.spec` 2 個通過(加 M0 的 shell / pwa)。若 `getByRole("link", { name: "寵物" })` 因為 BottomNav 沒有同名連結而只匹配一個,直接通過;若 `useFieldArray` 對 `chipHistory.note` 報型別錯,把 `append({ date: "", event: "", note: "" })` 保持三個欄位齊全即可。
 
-- [ ] **Step 12: Commit**
+- [x] **Step 12: Commit**
 
 ```powershell
 git add -A
@@ -3876,7 +3876,7 @@ git commit -m "feat: add pets list and form, pet switcher and current pet select
   - `<RecordCard record petName? onClick />`(整張卡是 button;未知型別顯示「未知型別」不崩潰)
   - `<Fab onClick label? />`(`aria-label` 預設「新增紀錄」)
 
-- [ ] **Step 1: 寫失敗測試**
+- [x] **Step 1: 寫失敗測試**
 
 `src/domain/time.test.ts` 追加(import 加 `timeLabel`):
 ```ts
@@ -4026,14 +4026,14 @@ test("the sheet shows a pet selector in all-pets mode", async ({ page }) => {
 });
 ```
 
-- [ ] **Step 2: 執行,確認失敗**
+- [x] **Step 2: 執行,確認失敗**
 
 ```powershell
 npm run test
 ```
 Expected: FAIL,找不到 `timeLabel` 與 `@/components/record/recordForm`。(e2e 稍後一起跑。)
 
-- [ ] **Step 3: 實作 timeLabel 與 recordForm.ts**
+- [x] **Step 3: 實作 timeLabel 與 recordForm.ts**
 
 `src/domain/time.ts` 末尾加:
 ```ts
@@ -4097,14 +4097,14 @@ export function toNewRecord(values: RecordFormValues, def: RecordTypeDef, petId:
 }
 ```
 
-- [ ] **Step 4: 執行單元測試**
+- [x] **Step 4: 執行單元測試**
 
 ```powershell
 npm run test
 ```
 Expected: time 9、recordForm 5 通過。
 
-- [ ] **Step 5: Provider、型別選單、FAB**
+- [x] **Step 5: Provider、型別選單、FAB**
 
 `src/components/record/Fab.tsx`:
 ```tsx
@@ -4226,7 +4226,7 @@ export function RecordSheetProvider({ children }: { children: ReactNode }) {
 }
 ```
 
-- [ ] **Step 6: RecordSheet**
+- [x] **Step 6: RecordSheet**
 
 `src/components/record/RecordSheet.tsx`:
 ```tsx
@@ -4442,7 +4442,7 @@ function TypedSheet({ def, record, initialPetId, pets, onClose }: TypedSheetProp
 - `recordRepo.update(record.id, { ...data, endedAt: data.endedAt, note: data.note })` 刻意把 `endedAt` / `note` 明確寫成 `undefined`,Dexie 的 `update` 遇到 `undefined` 會刪掉該屬性,清空欄位才會生效。
 - 抽屜被往下滑關閉時,vaul 會呼叫 `onOpenChange(false)` → `onClose`,此時本次新增但未儲存的照片會留在 `photos` 表(只有按「取消」才清)。Task 13 的備份會把未被任何紀錄引用的照片略過,M3 同步前再加孤兒清理;M1 接受這個小漏洞。
 
-- [ ] **Step 7: RecordCard**
+- [x] **Step 7: RecordCard**
 
 `src/components/record/RecordCard.tsx`:
 ```tsx
@@ -4498,7 +4498,7 @@ export function RecordCard({ record, petName, onClick }: RecordCardProps) {
 }
 ```
 
-- [ ] **Step 8: AppShell 與第一版首頁**
+- [x] **Step 8: AppShell 與第一版首頁**
 
 `src/app/AppShell.tsx`:
 ```tsx
@@ -4592,7 +4592,7 @@ export default function HomePage() {
 }
 ```
 
-- [ ] **Step 9: 執行**
+- [x] **Step 9: 執行**
 
 ```powershell
 npm run typecheck
@@ -4601,7 +4601,7 @@ npm run test:e2e
 ```
 Expected: typecheck 無錯;單元測試全過;e2e `record.spec` 4 個通過。若照片測試在 headless chromium 卡在壓縮(`browser-image-compression` 的 worker),在 `compressToJpeg` 的預設選項改 `useWebWorker: false` 並同步更新 `imageCompress.test.ts` 的期望值,其餘不變。
 
-- [ ] **Step 10: Commit**
+- [x] **Step 10: Commit**
 
 ```powershell
 git add -A
@@ -4629,7 +4629,7 @@ git commit -m "feat: add record sheet with create, edit and delete, record cards
   - `<QuickRecordBar pet />`(`role="group"`,`aria-label="快速記錄"`)
   - 路由 `/more/quick-record`
 
-- [ ] **Step 1: 寫失敗測試**
+- [x] **Step 1: 寫失敗測試**
 
 `src/domain/quickRecord.test.ts`:
 ```ts
@@ -4692,14 +4692,14 @@ test("quick record bar records with defaults and follows the settings page", asy
 });
 ```
 
-- [ ] **Step 2: 執行,確認失敗**
+- [x] **Step 2: 執行,確認失敗**
 
 ```powershell
 npm run test
 ```
 Expected: FAIL,找不到 `@/domain/quickRecord`。
 
-- [ ] **Step 3: 實作 domain 與 hook**
+- [x] **Step 3: 實作 domain 與 hook**
 
 `src/domain/quickRecord.ts`:
 ```ts
@@ -4761,14 +4761,14 @@ export function useQuickTypes(species: Species): {
 }
 ```
 
-- [ ] **Step 4: 執行單元測試**
+- [x] **Step 4: 執行單元測試**
 
 ```powershell
 npm run test
 ```
 Expected: quickRecord 4 通過。
 
-- [ ] **Step 5: 快速記錄列**
+- [x] **Step 5: 快速記錄列**
 
 `src/components/record/QuickRecordBar.tsx`:
 ```tsx
@@ -4812,7 +4812,7 @@ export function QuickRecordBar({ pet }: { pet: Pet }) {
 }
 ```
 
-- [ ] **Step 6: 設定頁**
+- [x] **Step 6: 設定頁**
 
 `src/pages/more/QuickRecordSettingsPage.tsx`:
 ```tsx
@@ -4892,7 +4892,7 @@ export default function QuickRecordSettingsPage() {
 }
 ```
 
-- [ ] **Step 7: 接線**
+- [x] **Step 7: 接線**
 
 `src/pages/MorePage.tsx` 的 `ROWS` 改為:
 ```tsx
@@ -4919,7 +4919,7 @@ const ROWS: Row[] = [
 ```
 並加 `import { QuickRecordBar } from "@/components/record/QuickRecordBar";`。
 
-- [ ] **Step 8: 執行**
+- [x] **Step 8: 執行**
 
 ```powershell
 npm run typecheck
@@ -4928,7 +4928,7 @@ npm run test:e2e
 ```
 Expected: 全過;`quick.spec` 1 個通過。
 
-- [ ] **Step 9: Commit**
+- [x] **Step 9: Commit**
 
 ```powershell
 git add -A
@@ -4954,7 +4954,7 @@ git commit -m "feat: add quick record bar with per-species settings page"
   - `categoryDots(records, categoryOf, max = 4): Map<string, Category[]>`
   - `dayHeading(dayKey, today: Date): string`(`"今天 · 9月17日 週四"`、`"昨天 · …"`、`"9月15日 週二"`)
 
-- [ ] **Step 1: 寫失敗測試**
+- [x] **Step 1: 寫失敗測試**
 
 `src/domain/calendar.test.ts`:
 ```ts
@@ -5043,14 +5043,14 @@ test("calendar shows a dot and the day list, timeline filters by type", async ({
 });
 ```
 
-- [ ] **Step 2: 執行,確認失敗**
+- [x] **Step 2: 執行,確認失敗**
 
 ```powershell
 npm run test
 ```
 Expected: FAIL,找不到 `@/domain/calendar`。
 
-- [ ] **Step 3: 實作 domain/calendar.ts**
+- [x] **Step 3: 實作 domain/calendar.ts**
 
 `src/domain/calendar.ts`:
 ```ts
@@ -5126,14 +5126,14 @@ export function dayHeading(key: string, today: Date): string {
 }
 ```
 
-- [ ] **Step 4: 執行單元測試**
+- [x] **Step 4: 執行單元測試**
 
 ```powershell
 npm run test
 ```
 Expected: calendar 5 通過。
 
-- [ ] **Step 5: CalendarPage**
+- [x] **Step 5: CalendarPage**
 
 `src/pages/CalendarPage.tsx`(整檔覆蓋):
 ```tsx
@@ -5326,7 +5326,7 @@ export default function CalendarPage() {
 - 時間軸把 `listBetween`(升冪)反轉成降冪後再分組,所以最新的一天在最上面、同一天內最新的在最上面。
 - `data-category` 屬性是給 e2e 數色點用的,沒有樣式作用。
 
-- [ ] **Step 6: 執行**
+- [x] **Step 6: 執行**
 
 ```powershell
 npm run typecheck
@@ -5335,7 +5335,7 @@ npm run test:e2e
 ```
 Expected: 全過;`calendar.spec` 1 個通過。
 
-- [ ] **Step 7: Commit**
+- [x] **Step 7: Commit**
 
 ```powershell
 git add -A
@@ -5368,7 +5368,7 @@ git commit -m "feat: add calendar month view with category dots and filtered tim
   - `canShareFiles(): boolean`、`shareOrDownload(file: File): Promise<"shared" | "downloaded" | "cancelled">`
   - 路由 `/more/backup`;還原用的檔案輸入 `id="restore-file"`(e2e 依此選檔)
 
-- [ ] **Step 1: 寫失敗測試(domain)**
+- [x] **Step 1: 寫失敗測試(domain)**
 
 `src/domain/backup/backup.test.ts`:
 ```ts
@@ -5559,7 +5559,7 @@ describe("shareOrDownload", () => {
 });
 ```
 
-- [ ] **Step 2: 寫失敗的 e2e**
+- [x] **Step 2: 寫失敗的 e2e**
 
 `tests/e2e/backup.spec.ts`:
 ```ts
@@ -5607,14 +5607,14 @@ test("a corrupt file is rejected", async ({ page }) => {
 });
 ```
 
-- [ ] **Step 3: 執行,確認失敗**
+- [x] **Step 3: 執行,確認失敗**
 
 ```powershell
 npm run test
 ```
 Expected: FAIL,找不到 `@/domain/backup/*`、`@/data/repos/backupRepo`、`@/platform/share`。
 
-- [ ] **Step 4: 實作 schema、pack、unpack**
+- [x] **Step 4: 實作 schema、pack、unpack**
 
 `src/domain/backup/schema.ts`:
 ```ts
@@ -5794,7 +5794,7 @@ export function unpackBackup(bytes: Uint8Array, payloadSchemas: Record<string, Z
 }
 ```
 
-- [ ] **Step 5: 實作 backupRepo 與 share**
+- [x] **Step 5: 實作 backupRepo 與 share**
 
 `src/data/repos/photoRepo.ts` — 在 `photoRepo` 物件內(`listAll` 之後)加入,因為 `photos` 表實際存的是 `bytes + type`(Task 1 的唯一偏離),還原時要寫同樣的列形狀:
 ```ts
@@ -5889,14 +5889,14 @@ export async function shareOrDownload(file: File): Promise<"shared" | "downloade
 }
 ```
 
-- [ ] **Step 6: 執行單元測試**
+- [x] **Step 6: 執行單元測試**
 
 ```powershell
 npm run test
 ```
 Expected: backup 5、backupRepo 3、share 3 通過。若 `err instanceof DOMException` 在 jsdom 為 false,改成 `(err as { name?: string }).name === "AbortError"`。
 
-- [ ] **Step 7: BackupPage 與接線**
+- [x] **Step 7: BackupPage 與接線**
 
 `src/pages/more/BackupPage.tsx`:
 ```tsx
@@ -6054,7 +6054,7 @@ export default function BackupPage() {
 
 與規劃 8.2 的差異:規劃寫「還原前自動先把現有資料匯出到暫存」;這裡改用 Dexie 單一交易,寫入途中任何錯誤都整體回滾、原資料不動(`backupRepo.test` 第三個測試驗證),頁面文字另提醒使用者先匯出一次。效果相同、少一份暫存檔。
 
-- [ ] **Step 8: 執行**
+- [x] **Step 8: 執行**
 
 ```powershell
 npm run typecheck
@@ -6063,7 +6063,7 @@ npm run test:e2e
 ```
 Expected: 全過;`backup.spec` 2 個通過。headless chromium 沒有 `navigator.share`,所以走下載路徑,`download.suggestedFilename()` 符合 `pet-health-backup-YYYY-MM-DD.zip`。
 
-- [ ] **Step 9: Commit**
+- [x] **Step 9: Commit**
 
 ```powershell
 git add -A
@@ -6087,7 +6087,7 @@ git commit -m "feat: add zip backup export via web share and validated transacti
   - `<StatTile value unit? label sub? />`
   - `<BackupStatusCard />`(`level === "ok"` 時不渲染)
 
-- [ ] **Step 1: 寫失敗測試**
+- [x] **Step 1: 寫失敗測試**
 
 `src/domain/backupStatus.test.ts`:
 ```ts
@@ -6153,14 +6153,14 @@ test("home shows the summary card, today's count and the backup reminder", async
 });
 ```
 
-- [ ] **Step 2: 執行,確認失敗**
+- [x] **Step 2: 執行,確認失敗**
 
 ```powershell
 npm run test
 ```
 Expected: FAIL,找不到 `@/domain/backupStatus`。
 
-- [ ] **Step 3: 實作 domain 與元件**
+- [x] **Step 3: 實作 domain 與元件**
 
 `src/domain/backupStatus.ts`:
 ```ts
@@ -6228,7 +6228,7 @@ export function BackupStatusCard({ hasData }: { hasData: boolean }) {
 }
 ```
 
-- [ ] **Step 4: HomePage 定稿**
+- [x] **Step 4: HomePage 定稿**
 
 `src/pages/HomePage.tsx`(整檔覆蓋):
 ```tsx
@@ -6363,7 +6363,7 @@ export default function HomePage() {
 - 「到家第 N 天」用 `daysSince + 1`,到家當天顯示第 1 天;Task 8 的寵物頁顯示的是經過天數 `N 天`,兩者定義不同是刻意的。
 - `useLiveQuery` 的 deps 沒放 `today`,因為 `today` 每次 render 都是新物件;跨午夜時要重新整理才會更新,可接受。
 
-- [ ] **Step 5: 執行**
+- [x] **Step 5: 執行**
 
 ```powershell
 npm run typecheck
@@ -6372,7 +6372,7 @@ npm run test:e2e
 ```
 Expected: 全過;`home.spec` 1 個通過。`record.spec`、`quick.spec`、`calendar.spec`、`backup.spec` 因為首頁改版仍然要通過(它們只依賴快速記錄列、FAB 與紀錄卡)。
 
-- [ ] **Step 6: Commit**
+- [x] **Step 6: Commit**
 
 ```powershell
 git add -A
@@ -6387,7 +6387,7 @@ git commit -m "feat: finish home page with summary card, stat tiles and backup r
 - Modify: `README.md`, `CLAUDE.md`
 - Modify: `docs/superpowers/plans/2026-09-17-m1-core-records.md`(勾掉完成的步驟)
 
-- [ ] **Step 1: 全量驗證**
+- [x] **Step 1: 全量驗證**
 
 ```powershell
 npm run typecheck
@@ -6397,7 +6397,7 @@ npm run test:e2e
 ```
 Expected: 四個指令全部成功;e2e 總計 M0 的 shell / pwa 加上 pets 2、record 4、quick 1、calendar 1、backup 2、home 1。
 
-- [ ] **Step 2: 手動走一次 375px 版面檢查**
+- [x] **Step 2: 手動走一次 375px 版面檢查**
 
 ```powershell
 npm run dev
@@ -6426,7 +6426,7 @@ Expected: wrangler 印出 Worker 網址(與 M0 相同)。
 
 任一項失敗:回到對應任務修正,重跑 Step 1 與 Step 3。
 
-- [ ] **Step 5: 文件**
+- [x] **Step 5: 文件**
 
 `README.md` 末尾追加:
 ```markdown
@@ -6448,7 +6448,7 @@ Expected: wrangler 印出 Worker 網址(與 M0 相同)。
 - 備份格式與驗證在 `src/domain/backup/`,任何資料表欄位變動要同步改 `schema.ts` 並加一個 Dexie `version()`。
 ```
 
-- [ ] **Step 6: 勾選計畫並 Commit**
+- [x] **Step 6: 勾選計畫並 Commit**
 
 把本計畫檔內所有已完成步驟的 `- [ ]` 改為 `- [x]`。
 

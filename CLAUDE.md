@@ -17,3 +17,6 @@ Vite 8、React 19、TypeScript 5、Tailwind v4(`@theme` token 在 `src/styles/to
 - 觸控目標 ≥ 44px;375px 寬不可有水平捲動;底部內容要避開 Tab 列與 safe area。
 - 檔案匯出走 Web Share,不用 `<a download>`。
 - 紀錄型別是註冊表(`src/record-types/`),新增型別只新增檔案並在 `index.ts` 註冊。
+- 紀錄表單一律 react-hook-form + zodResolver;表單值形狀固定 `{ occurredAt, endedAt?, note?, payload }`,`datetime-local` 字串到存檔時才轉 ISO(`src/domain/time.ts`)。
+- 可選欄位沒有值時省略屬性或設 `undefined`,不存 `null`(唯一索引 `occurrenceKey` 依賴這點)。
+- 備份格式與驗證在 `src/domain/backup/`,任何資料表欄位變動要同步改 `schema.ts` 並加一個 Dexie `version()`。
