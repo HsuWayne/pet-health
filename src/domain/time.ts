@@ -54,3 +54,9 @@ export function durationText(startIso: string, endIso: string): string {
   if (h === 0) return `${m} 分鐘`;
   return m === 0 ? `${h} 小時` : `${h} 小時 ${m} 分`;
 }
+
+/** Local wall-clock time "HH:mm". */
+export function timeLabel(iso: string): string {
+  const d = new Date(iso);
+  return `${pad2(d.getHours())}:${pad2(d.getMinutes())}`;
+}

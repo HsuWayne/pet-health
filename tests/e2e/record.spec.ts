@@ -1,0 +1,80 @@
+import { expect, test, type Page } from "@playwright/test";
+
+const PNG_1X1 = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==", "base64");
+
+async function createPet(page: Page, name: string, species: "狗" | "貓" = "狗") {
+  await page.goto("/more/pets/new");
+  await page.getByLabel("名字").fill(name);
+  await page.getByRole("radio", { name: species }).click();
+  await page.getByRole("button", { name: "儲存" }).click();
+  await expect(page).toHaveURL(/\/more\/pets$/);
+}
+
+test("add, edit and delete a water record from the home FAB", async ({ page }) => {
+  await createPet(page, "小黑");
+  await page.goto("/");
+  await page.getByRole("button", { name: "新增紀錄" }).click();
+  await page.getByRole("button", { name: "飲水" }).click();
+
+  const sheet = page.getByRole("dialog");
+  await expect(sheet).toContainText("飲水");
+  await sheet.getByLabel("飲水量(ml)").fill("150");
+  await sheet.getByRole("button", { name: "儲存" }).click();
+  await expect(page.getByRole("button", { name: /飲水.*150 ml/ })).toBeVisible();
+
+  await page.getByRole("button", { name: /飲水.*150 ml/ }).click();
+  await sheet.getByLabel("飲水量(ml)").fill("250");
+  await sheet.getByRole("button", { name: "儲存" }).click();
+  await expect(page.getByRole("button", { name: /飲水.*250 ml/ })).toBeVisible();
+  await expect(page.getByText("150 ml")).toHaveCount(0);
+
+  await page.getByRole("button", { name: /飲水.*250 ml/ }).click();
+  await sheet.getByRole("button", { name: "刪除這筆紀錄" }).click();
+  await page.getByRole("button", { name: "確定刪除" }).click();
+  await expect(page.getByText("250 ml")).toHaveCount(0);
+});
+
+test("note type requires text and shows the validation message", async ({ page }) => {
+  await createPet(page, "小黑");
+  await page.goto("/");
+  await page.getByRole("button", { name: "新增紀錄" }).click();
+  await page.getByRole("button", { name: "備註" }).click();
+  const sheet = page.getByRole("dialog");
+  await sheet.getByRole("button", { name: "儲存" }).click();
+  await expect(sheet.getByRole("alert")).toContainText("請填內容");
+  await sheet.getByRole("textbox", { name: "備註" }).fill("今天很乖");
+  await sheet.getByRole("button", { name: "儲存" }).click();
+  await expect(page.getByRole("button", { name: /備註.*今天很乖/ })).toBeVisible();
+});
+
+test("a photo can be attached to a record", async ({ page }) => {
+  await createPet(page, "小黑");
+  await page.goto("/");
+  await page.getByRole("button", { name: "新增紀錄" }).click();
+  await page.getByRole("button", { name: "體重" }).click();
+  const sheet = page.getByRole("dialog");
+  await sheet.getByLabel("體重(kg)").fill("4.3");
+
+  const chooser = page.waitForEvent("filechooser");
+  await sheet.getByRole("button", { name: "相簿" }).click();
+  await (await chooser).setFiles({ name: "a.png", mimeType: "image/png", buffer: PNG_1X1 });
+  await expect(sheet.getByRole("button", { name: "查看照片" })).toBeVisible();
+
+  await sheet.getByRole("button", { name: "儲存" }).click();
+  const card = page.getByRole("button", { name: /體重.*4\.3 kg/ });
+  await expect(card).toBeVisible();
+  await expect(card.locator("img")).toHaveCount(1);
+});
+
+test("the sheet shows a pet selector in all-pets mode", async ({ page }) => {
+  await createPet(page, "小黑");
+  await createPet(page, "咪咪", "貓");
+  await page.goto("/");
+  await page.getByRole("button", { name: "全部" }).click();
+  await page.getByRole("button", { name: "新增紀錄" }).click();
+  await page.getByRole("button", { name: "清貓砂" }).click();
+  const sheet = page.getByRole("dialog");
+  await sheet.getByRole("radio", { name: "咪咪" }).click();
+  await sheet.getByRole("button", { name: "儲存" }).click();
+  await expect(page.getByRole("button", { name: /清貓砂.*已清理/ })).toContainText("咪咪");
+});

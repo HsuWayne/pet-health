@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { dayKey, dayRangeIso, durationText, fromDayKey, fromLocalInputValue, isSameLocalDay, nowIso, toLocalInputValue } from "@/domain/time";
+import { dayKey, dayRangeIso, durationText, fromDayKey, fromLocalInputValue, isSameLocalDay, nowIso, timeLabel, toLocalInputValue } from "@/domain/time";
 
 describe("time", () => {
   it("nowIso returns ISO 8601 with Z", () => {
@@ -46,5 +46,9 @@ describe("time", () => {
     expect(durationText("2026-09-17T01:00:00.000Z", "2026-09-17T02:20:00.000Z")).toBe("1 小時 20 分");
     expect(durationText("2026-09-17T01:00:00.000Z", "2026-09-17T02:00:00.000Z")).toBe("1 小時");
     expect(durationText("2026-09-17T01:00:00.000Z", "2026-09-17T00:59:00.000Z")).toBe("");
+  });
+
+  it("timeLabel gives local HH:mm", () => {
+    expect(timeLabel(new Date(2026, 8, 17, 8, 5).toISOString())).toBe("08:05");
   });
 });
