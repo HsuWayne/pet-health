@@ -47,3 +47,12 @@ export function toNewRecord(values: RecordFormValues, def: RecordTypeDef, petId:
   if (note) record.note = note;
   return record;
 }
+
+/**
+ * The fields an edit may change. `source`, `petId`, `type` and `occurrenceKey` stay as
+ * stored, so editing an imported or todo-generated record keeps its origin. `endedAt`
+ * and `note` may be undefined: Dexie's `update` then removes them from the row.
+ */
+export function editPatch(data: NewRecord): Partial<NewRecord> {
+  return { occurredAt: data.occurredAt, endedAt: data.endedAt, note: data.note, payload: data.payload, photoIds: data.photoIds };
+}

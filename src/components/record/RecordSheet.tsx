@@ -16,7 +16,7 @@ import { recordRepo } from "@/data/repos/recordRepo";
 import type { Pet, PetRecord } from "@/data/types";
 import { nowIso, toLocalInputValue } from "@/domain/time";
 import { CATEGORY_CLASS, type RecordFormValues, type RecordTypeDef, getRecordType } from "@/record-types";
-import { buildRecordFormSchema, initialFormValues, toNewRecord } from "./recordForm";
+import { buildRecordFormSchema, editPatch, initialFormValues, toNewRecord } from "./recordForm";
 
 export type SheetState = { kind: "create"; typeCode: string; petId: string } | { kind: "edit"; record: PetRecord } | null;
 
@@ -117,7 +117,7 @@ function TypedSheet({ def, record, initialPetId, pets, onClose }: TypedSheetProp
     }
     const data = toNewRecord(values, def, petId, photoIds);
     if (record) {
-      await recordRepo.update(record.id, { ...data, endedAt: data.endedAt, note: data.note });
+      await recordRepo.update(record.id, editPatch(data));
       for (const id of originalPhotoIds) if (!photoIds.includes(id)) await photoRepo.remove(id);
       toast.success("已更新");
     } else {

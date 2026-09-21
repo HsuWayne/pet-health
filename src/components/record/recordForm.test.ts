@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { PetRecord } from "@/data/types";
 import { getRecordType } from "@/record-types";
-import { buildRecordFormSchema, initialFormValues, toNewRecord } from "@/components/record/recordForm";
+import { buildRecordFormSchema, editPatch, initialFormValues, toNewRecord } from "@/components/record/recordForm";
 
 const water = getRecordType("water")!;
 const note = getRecordType("note")!;
@@ -49,5 +49,17 @@ describe("record form helpers", () => {
     const o = toNewRecord({ occurredAt: "2026-09-17T08:05", endedAt: "2026-09-17T09:00", note: "海邊", payload: { activity: "walk" } }, outing, "pet-1", []);
     expect(o.endedAt).toBe(new Date(2026, 8, 17, 9, 0).toISOString());
     expect(o.note).toBe("海邊");
+  });
+
+  it("editPatch carries only the editable fields, never the record identity or source", () => {
+    const data = toNewRecord({ occurredAt: "2026-09-17T08:05", endedAt: "", note: "", payload: { amountMl: 100 } }, water, "pet-1", ["ph1"]);
+    const patch = editPatch(data);
+    expect(Object.keys(patch).sort()).toEqual(["endedAt", "note", "occurredAt", "payload", "photoIds"]);
+    for (const key of ["source", "petId", "type", "occurrenceKey"]) expect(Object.hasOwn(patch, key)).toBe(false);
+    expect(patch.occurredAt).toBe(data.occurredAt);
+    expect(patch.photoIds).toEqual(["ph1"]);
+    // Cleared optionals stay present as undefined so Dexie removes them from the row.
+    expect(patch.endedAt).toBeUndefined();
+    expect(patch.note).toBeUndefined();
   });
 });
