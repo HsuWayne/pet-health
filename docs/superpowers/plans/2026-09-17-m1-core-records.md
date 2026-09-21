@@ -5937,7 +5937,7 @@ export default function BackupPage() {
       const { data, photos } = await backupRepo.exportAll();
       const exportedAt = nowIso();
       const bytes = packBackup(data, photos, exportedAt, SCHEMA_VERSION);
-      const file = new File([bytes], backupFileName(exportedAt), { type: "application/zip" });
+      const file = new File([bytes as BlobPart], backupFileName(exportedAt), { type: "application/zip" }); // TS 5.9: Uint8Array<ArrayBufferLike> is not a BlobPart
       const outcome = await shareOrDownload(file);
       if (outcome === "cancelled") return;
       await settingsRepo.set(SETTING_KEYS.lastBackupAt, exportedAt);
