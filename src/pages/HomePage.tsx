@@ -1,24 +1,34 @@
 import { useLiveQuery } from "dexie-react-hooks";
-import { PawPrint } from "lucide-react";
+import { ChevronRight, PawPrint } from "lucide-react";
 import { Link } from "react-router";
 import { TopBar } from "@/app/TopBar";
+import { BackupStatusCard } from "@/components/BackupStatusCard";
 import { EmptyState } from "@/components/EmptyState";
+import { PetAvatar } from "@/components/PetAvatar";
 import { PetSwitcher } from "@/components/PetSwitcher";
+import { StatTile } from "@/components/StatTile";
 import { Fab } from "@/components/record/Fab";
 import { QuickRecordBar } from "@/components/record/QuickRecordBar";
 import { RecordCard } from "@/components/record/RecordCard";
 import { useRecordSheet } from "@/components/record/RecordSheetProvider";
 import { recordRepo } from "@/data/repos/recordRepo";
-import { ALL_PETS } from "@/domain/pet";
+import { ALL_PETS, SPECIES_LABEL, ageText, daysSince, daysUntilAnniversary } from "@/domain/pet";
+import { dayKey, dayRangeIso } from "@/domain/time";
 import { useCurrentPet } from "@/hooks/usePets";
 
 export default function HomePage() {
   const { pets, selection, pet, loading, select } = useCurrentPet();
   const sheet = useRecordSheet();
-  const recent = useLiveQuery(
-    () => (selection ? recordRepo.listRecent(selection === ALL_PETS ? null : selection, 10) : Promise.resolve([])),
-    [selection],
-  );
+  const today = new Date();
+  const petQuery = selection === ALL_PETS ? null : selection;
+
+  const todayRecords = useLiveQuery(() => {
+    if (!selection) return Promise.resolve([]);
+    const { from, to } = dayRangeIso(dayKey(today));
+    return recordRepo.listBetween(petQuery, from, to);
+  }, [selection]);
+  const recent = useLiveQuery(() => (selection ? recordRepo.listRecent(petQuery, 3) : Promise.resolve([])), [selection]);
+  const latestWeight = useLiveQuery(() => (pet ? recordRepo.latestOfType(pet.id, "weight") : Promise.resolve(undefined)), [pet?.id]);
 
   if (loading) return <TopBar title="首頁" />;
 
@@ -42,19 +52,64 @@ export default function HomePage() {
     );
   }
 
+  const nextAnniversary = pet?.anniversaries
+    .map((a) => ({ name: a.name, days: daysUntilAnniversary(a.date, today) }))
+    .sort((a, b) => a.days - b.days)[0];
+  const weightKg = latestWeight ? (latestWeight.payload as { kg: number }).kg : undefined;
+
   return (
     <>
       <TopBar title="首頁" />
-      <main className="space-y-6 px-4">
+      <main className="space-y-5 px-4">
         <PetSwitcher pets={pets} selection={selection} onSelect={(id) => void select(id)} />
+
         {pet ? (
-          <QuickRecordBar pet={pet} />
+          <section aria-label="寵物摘要" className="flex items-center gap-4 rounded-card bg-card p-4 shadow-card">
+            <PetAvatar pet={pet} size={64} />
+            <div className="min-w-0 flex-1">
+              <h2 className="truncate font-heading text-xl">{pet.name}</h2>
+              <p className="text-sm text-muted-foreground">
+                {SPECIES_LABEL[pet.species]}
+                {ageText(pet.birthday, today) ? ` · ${ageText(pet.birthday, today)}` : ""}
+                {pet.breed ? ` · ${pet.breed}` : ""}
+              </p>
+              {pet.homecomingDate && <p className="text-sm text-muted-foreground">到家第 {daysSince(pet.homecomingDate, today) + 1} 天</p>}
+            </div>
+            <Link to={`/more/pets/${pet.id}`} aria-label="編輯寵物" className="flex size-11 items-center justify-center rounded-pill text-muted-foreground active:bg-muted">
+              <ChevronRight size={22} />
+            </Link>
+          </section>
         ) : (
-          <p className="px-1 text-sm text-muted-foreground">選擇一隻寵物即可使用快速記錄。</p>
+          <section aria-label="寵物摘要" className="rounded-card bg-card p-4 shadow-card">
+            <h2 className="font-heading text-xl">全部寵物</h2>
+            <p className="text-sm text-muted-foreground">{pets.map((p) => p.name).join("、")}</p>
+          </section>
         )}
+
+        <div className="grid grid-cols-3 gap-2">
+          <StatTile value={todayRecords?.length ?? 0} unit="筆" label="今日紀錄" />
+          {pet ? (
+            <>
+              <StatTile value={weightKg ?? "—"} unit={weightKg ? "kg" : undefined} label="最近體重" sub={latestWeight ? dayKey(latestWeight.occurredAt) : "尚未記錄"} />
+              <StatTile value={nextAnniversary ? nextAnniversary.days : "—"} unit={nextAnniversary ? "天" : undefined} label="下個紀念日" sub={nextAnniversary?.name ?? "未設定"} />
+            </>
+          ) : (
+            <StatTile value={pets.length} unit="隻" label="寵物" />
+          )}
+        </div>
+
+        {pet ? <QuickRecordBar pet={pet} /> : <p className="px-1 text-sm text-muted-foreground">選擇一隻寵物即可使用快速記錄。</p>}
+
+        <BackupStatusCard hasData={pets.length > 0} />
+
         <section>
-          <h2 className="mb-2 px-1 font-heading text-base">最近紀錄</h2>
-          {recent && recent.length === 0 && <p className="px-1 text-sm text-muted-foreground">還沒有紀錄,按右下角的 + 開始。</p>}
+          <div className="mb-2 flex items-center justify-between px-1">
+            <h2 className="font-heading text-base">最近紀錄</h2>
+            <Link to="/calendar" className="text-sm font-semibold text-primary-strong">
+              查看全部
+            </Link>
+          </div>
+          {recent && recent.length === 0 && <p className="px-1 text-sm text-muted-foreground">還沒有紀錄,用上面的快速記錄或右下角的 + 開始。</p>}
           <ul className="space-y-3">
             {recent?.map((r) => (
               <li key={r.id}>
