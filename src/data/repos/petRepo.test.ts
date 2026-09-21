@@ -35,6 +35,13 @@ describe("petRepo", () => {
     expect(b.species).toBe("cat");
   });
 
+  it("update with an undefined value removes the key from the row", async () => {
+    const pet = await petRepo.create({ ...base, breed: "柴犬" });
+    await petRepo.update(pet.id, { breed: undefined });
+    const after = await petRepo.get(pet.id);
+    expect(Object.hasOwn(after!, "breed")).toBe(false);
+  });
+
   it("update patches fields and bumps updatedAt", async () => {
     const pet = await petRepo.create(base);
     await new Promise((r) => setTimeout(r, 2));

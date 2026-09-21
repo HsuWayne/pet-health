@@ -110,3 +110,20 @@ export function toPetInput(v: PetFormValues, photoId: string | undefined): NewPe
     chipHistory: v.chipHistory.map((h) => compact({ date: h.date, event: h.event, note: blank(h.note) })),
   });
 }
+
+/**
+ * Patch for an edit: every optional key is listed so Dexie's `update` deletes the ones
+ * the form left empty (`Table.update` removes a key whose value is `undefined`).
+ */
+export function toPetPatch(v: PetFormValues, photoId: string | undefined): Partial<NewPet> {
+  const cleared: Partial<NewPet> = {
+    photoId: undefined,
+    birthday: undefined,
+    homecomingDate: undefined,
+    breed: undefined,
+    neutered: undefined,
+    chip: undefined,
+    mother: undefined,
+  };
+  return { ...cleared, ...toPetInput(v, photoId) };
+}

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Pet } from "@/data/types";
-import { EMPTY_PET_FORM, petFormSchema, toFormValues, toPetInput } from "@/pages/more/petForm";
+import { EMPTY_PET_FORM, type PetFormValues, petFormSchema, toFormValues, toPetInput, toPetPatch } from "@/pages/more/petForm";
 
 describe("pet form mapping", () => {
   it("maps a minimal form to a NewPet without empty strings", () => {
@@ -45,6 +45,20 @@ describe("pet form mapping", () => {
       chip: { number: "1", registeredAt: "2020-04-05" }, mother: { litterNo: 3 },
       anniversaries: pet.anniversaries, chipHistory: [],
     });
+  });
+
+  it("toPetPatch keeps cleared optional fields as undefined keys so an edit erases them", () => {
+    const values: PetFormValues = { ...EMPTY_PET_FORM, name: "小黑", breed: "" };
+    const input = toPetInput(values, undefined);
+    expect(Object.hasOwn(input, "breed")).toBe(false);
+
+    const patch = toPetPatch(values, undefined);
+    for (const key of ["photoId", "birthday", "homecomingDate", "breed", "chip", "mother"] as const) {
+      expect(Object.hasOwn(patch, key)).toBe(true);
+      expect(patch[key]).toBeUndefined();
+    }
+    expect(patch.name).toBe("小黑");
+    expect(patch.neutered).toBe(false);
   });
 
   it("schema rejects an empty name and a bad date", () => {

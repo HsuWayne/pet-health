@@ -18,7 +18,7 @@ import { petRepo } from "@/data/repos/petRepo";
 import { photoRepo } from "@/data/repos/photoRepo";
 import { usePhotoCapture } from "@/hooks/usePhotoCapture";
 import { SEX_LABEL, SPECIES_LABEL, ageText, daysSince, daysUntilAnniversary } from "@/domain/pet";
-import { EMPTY_PET_FORM, type PetFormValues, petFormSchema, toFormValues, toPetInput } from "./petForm";
+import { EMPTY_PET_FORM, type PetFormValues, petFormSchema, toFormValues, toPetInput, toPetPatch } from "./petForm";
 
 const input = "h-12 text-base";
 
@@ -73,7 +73,7 @@ function PetFormBody({ petId }: { petId: string | undefined }) {
   async function onSubmit(values: PetFormValues) {
     const data = toPetInput(values, photoId);
     if (isEdit && petId) {
-      await petRepo.update(petId, { ...data, photoId });
+      await petRepo.update(petId, toPetPatch(values, photoId));
       if (pet?.photoId && pet.photoId !== photoId) await photoRepo.remove(pet.photoId);
     } else {
       await petRepo.create(data);
