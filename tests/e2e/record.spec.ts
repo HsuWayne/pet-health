@@ -78,3 +78,22 @@ test("the sheet shows a pet selector in all-pets mode", async ({ page }) => {
   await sheet.getByRole("button", { name: "儲存" }).click();
   await expect(page.getByRole("button", { name: /清貓砂.*已清理/ })).toContainText("咪咪");
 });
+
+test("a type outside the pet's default species can be enabled and recorded", async ({ page }) => {
+  await createPet(page, "咪咪", "貓");
+
+  await page.goto("/more/quick-record");
+  await page.getByRole("radio", { name: "貓" }).click();
+  const others = page.locator("section").filter({ hasText: "其他物種的型別" });
+  const outing = others.getByRole("checkbox", { name: "出去玩" });
+  await outing.click();
+  await expect(outing).toBeChecked();
+
+  await page.goto("/");
+  await page.getByRole("group", { name: "快速記錄" }).getByRole("button", { name: "出去玩" }).click();
+  const sheet = page.getByRole("dialog");
+  await expect(sheet).toContainText("出去玩");
+  await sheet.getByRole("button", { name: "儲存" }).click();
+  // Card name is "<label> <time> <summary>"; the summary is the default activity.
+  await expect(page.getByRole("button", { name: /出去玩.*散步/ })).toBeVisible();
+});

@@ -2,6 +2,7 @@ import { createContext, type ReactNode, useCallback, useContext, useMemo, useSta
 import type { PetRecord } from "@/data/types";
 import { ALL_PETS } from "@/domain/pet";
 import { usePets } from "@/hooks/usePets";
+import { getRecordType } from "@/record-types";
 import { RecordSheet, type SheetState } from "./RecordSheet";
 import { RecordTypePicker } from "./RecordTypePicker";
 
@@ -40,7 +41,9 @@ export function RecordSheetProvider({ children }: { children: ReactNode }) {
         species={pickerPet?.species}
         onClose={() => setPicker(null)}
         onPick={(code) => {
-          const petId = picker?.petId ?? pets[0]?.id;
+          // All-pets mode: start on a pet the type is shown for by default, else the first pet.
+          const def = getRecordType(code);
+          const petId = picker?.petId ?? pets.find((p) => def?.species.includes(p.species))?.id ?? pets[0]?.id;
           setPicker(null);
           if (petId) openCreate(code, petId);
         }}

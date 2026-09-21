@@ -57,7 +57,15 @@ export default function CalendarPage() {
   const byDay = useMemo(() => groupByDay(monthRecords ?? []), [monthRecords]);
   const dayRecords = byDay.get(selectedDay) ?? [];
 
-  const filterOptions = [{ value: "all", label: "全部" }, ...listRecordTypes(pet?.species).map((d) => ({ value: d.code, label: d.label }))];
+  // Default-for-this-species types, plus any type actually present in the loaded records
+  // (a cat may have an outing record). Registry order.
+  const filterOptions = useMemo(() => {
+    const codes = new Set(listRecordTypes(pet?.species).map((d) => d.code));
+    for (const r of monthRecords ?? []) codes.add(r.type);
+    for (const r of timelineRecords ?? []) codes.add(r.type);
+    const defs = listRecordTypes().filter((d) => codes.has(d.code));
+    return [{ value: "all", label: "全部" }, ...defs.map((d) => ({ value: d.code, label: d.label }))];
+  }, [pet?.species, monthRecords, timelineRecords]);
   const timelineGroups = useMemo(() => {
     const filtered = (timelineRecords ?? []).filter((r) => typeFilter === "all" || r.type === typeFilter);
     return [...groupByDay(filtered.slice().reverse()).entries()];

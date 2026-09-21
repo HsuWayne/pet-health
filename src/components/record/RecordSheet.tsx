@@ -90,7 +90,10 @@ function TypedSheet({ def, record, initialPetId, pets, onClose }: TypedSheetProp
   const form = useForm<RecordFormValues>({ resolver: zodResolver(buildRecordFormSchema(def)), defaultValues: initialFormValues(def, record) });
 
   const pet = pets.find((p) => p.id === petId);
+  // `species` is only the default visibility: users may enable any type per species,
+  // so fall back to every pet when the chosen one is outside the type's default list.
   const eligible = pets.filter((p) => def.species.includes(p.species));
+  const chipPets = eligible.some((p) => p.id === petId) ? eligible : pets;
   const species = pet?.species ?? "dog";
   const Icon = def.icon;
   const cls = CATEGORY_CLASS[def.category];
@@ -110,10 +113,6 @@ function TypedSheet({ def, record, initialPetId, pets, onClose }: TypedSheetProp
   async function submit(values: RecordFormValues) {
     if (!petId) {
       toast.error("請先選擇寵物");
-      return;
-    }
-    if (pet && !def.species.includes(pet.species)) {
-      toast.error("這個型別不適用於所選的寵物");
       return;
     }
     const data = toNewRecord(values, def, petId, photoIds);
@@ -151,7 +150,7 @@ function TypedSheet({ def, record, initialPetId, pets, onClose }: TypedSheetProp
       <div className="flex-1 space-y-4 overflow-y-auto px-4 pb-4">
         {!record && pets.length > 1 && (
           <Field label="寵物">
-            <ChoiceChips ariaLabel="寵物" options={eligible.map((p) => ({ value: p.id, label: p.name }))} value={petId} onChange={(v) => v && setPetId(v)} />
+            <ChoiceChips ariaLabel="寵物" options={chipPets.map((p) => ({ value: p.id, label: p.name }))} value={petId} onChange={(v) => v && setPetId(v)} />
           </Field>
         )}
 

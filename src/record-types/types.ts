@@ -43,6 +43,10 @@ export interface RecordTypeDef<P extends Record<string, unknown> = Record<string
   label: string;
   icon: LucideIcon;
   category: Category;
+  /**
+   * Species this type is shown for by default (type picker, quick-record defaults).
+   * Never used to reject a save: users may enable any type per species in settings.
+   */
   species: Species[];
   /** Show an "ended at" field (outing). */
   hasDuration?: boolean;
