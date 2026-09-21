@@ -4882,7 +4882,7 @@ export default function QuickRecordSettingsPage() {
 ```tsx
 const ROWS: Row[] = [
   { to: "/more/pets", label: "寵物", icon: PawPrint, hint: "新增、編輯、封存" },
-  { to: "/more/quick-record", label: "快速記錄設定", icon: SlidersHorizontal, hint: "首頁快速記錄列顯示哪些型別" },
+  { to: "/more/quick-record", label: "快速記錄設定", icon: SlidersHorizontal, hint: "快速記錄列顯示哪些型別" },
 ];
 ```
 並把 import 改為 `import { ChevronRight, PawPrint, SlidersHorizontal, type LucideIcon } from "lucide-react";`。
