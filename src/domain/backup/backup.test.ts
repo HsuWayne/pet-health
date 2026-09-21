@@ -84,7 +84,7 @@ describe("backup pack/unpack", () => {
     const zip = packBackup(data, photos, now, 99);
     const result = unpackBackup(zip, schemas, 2);
     expect(result.ok).toBe(false);
-    if (!result.ok) expect(result.errors).toEqual(["備份來自較新版本的 App（schema 99），請先更新 App 再還原。"]);
+    if (!result.ok) expect(result.errors).toEqual(["備份來自較新版本的 App(schema 99),請先更新 App 再還原。"]);
     expect(unpackBackup(packBackup(data, photos, now, 2), schemas, 2).ok).toBe(true);
   });
 

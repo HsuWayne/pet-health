@@ -45,7 +45,7 @@ export function unpackBackup(bytes: Uint8Array, payloadSchemas: Record<string, Z
 
   // A backup from a future build may carry fields this one would silently drop on restore.
   if (manifest.data.schemaVersion > currentSchemaVersion) {
-    return { ok: false, errors: [`備份來自較新版本的 App（schema ${manifest.data.schemaVersion}），請先更新 App 再還原。`] };
+    return { ok: false, errors: [`備份來自較新版本的 App(schema ${manifest.data.schemaVersion}),請先更新 App 再還原。`] };
   }
 
   const petIds = new Set(data.data.pets.map((p) => p.id));
