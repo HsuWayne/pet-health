@@ -3488,8 +3488,7 @@ function Section({ title, children }: { title: string; children: ReactNode }) {
   );
 }
 
-export default function PetFormPage() {
-  const { petId } = useParams();
+function PetFormBody({ petId }: { petId: string | undefined }) {
   const navigate = useNavigate();
   const isEdit = Boolean(petId);
   const pet = useLiveQuery(() => (petId ? petRepo.get(petId) : Promise.resolve(undefined)), [petId]);
@@ -3748,6 +3747,13 @@ export default function PetFormPage() {
       />
     </>
   );
+}
+
+// Keyed on the route param so a direct A -> B edit navigation remounts the form
+// (fresh refs, fresh form state, and the unsaved-photo cleanup runs for A).
+export default function PetFormPage() {
+  const { petId } = useParams();
+  return <PetFormBody key={petId ?? "new"} petId={petId} />;
 }
 ```
 
