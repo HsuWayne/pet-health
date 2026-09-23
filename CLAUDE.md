@@ -20,3 +20,5 @@ Vite 8、React 19、TypeScript 5、Tailwind v4(`@theme` token 在 `src/styles/to
 - 紀錄表單一律 react-hook-form + zodResolver;表單值形狀固定 `{ occurredAt, endedAt?, note?, payload }`,`datetime-local` 字串到存檔時才轉 ISO(`src/domain/time.ts`)。
 - 可選欄位沒有值時省略屬性或設 `undefined`,不存 `null`(唯一索引 `occurrenceKey` 依賴這點)。
 - 備份格式與驗證在 `src/domain/backup/`,任何資料表欄位變動要同步改 `schema.ts` 並加一個 Dexie `version()`。
+- 待辦不落地:排程用 `src/domain/schedule/occurrences.ts` 展開,`src/domain/todo/buildTodos.ts` 組成清單;打勾狀態只看 `records.occurrenceKey`,UI 一律經 `src/hooks/useTodos`。
+- IndexedDB 不能用 boolean 當索引(`schedules.active` 在 JS 端過濾);ICS 產生器在 `src/domain/ics/`,不加相依。
