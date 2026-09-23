@@ -50,7 +50,7 @@ export default function HomePage() {
           <EmptyState
             icon={PawPrint}
             title="還沒有寵物"
-            description="先新增一隻,就可以開始記錄。"
+            description="先新增一隻毛孩,就可以開始記錄。"
             action={
               <Link to="/more/pets/new" className="inline-flex h-11 items-center rounded-pill bg-primary px-6 font-semibold text-primary-foreground">
                 新增寵物
