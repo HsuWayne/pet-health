@@ -7,6 +7,8 @@ function sched(petId: string, extra: Partial<NewSchedule> = {}): NewSchedule {
   return { petId, recordType: "medication", title: "藥", rule: { kind: "daily", times: ["08:00"] }, alertMinutesBefore: 0, active: true, startDate: "2026-09-01", ...extra };
 }
 
+const tick = () => new Promise((r) => setTimeout(r, 2));
+
 describe("scheduleRepo", () => {
   beforeEach(async () => {
     await db.schedules.clear();
@@ -20,8 +22,11 @@ describe("scheduleRepo", () => {
 
   it("listActive filters by pet, active and deleted; listAll keeps inactive", async () => {
     const a = await scheduleRepo.add(sched("p1"));
+    await tick();
     const b = await scheduleRepo.add(sched("p1", { active: false }));
+    await tick();
     await scheduleRepo.add(sched("p2"));
+    await tick();
     const gone = await scheduleRepo.add(sched("p1"));
     await scheduleRepo.softDelete(gone.id);
 
