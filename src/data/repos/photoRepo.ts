@@ -1,6 +1,7 @@
 import { db } from "@/data/db";
 import type { Photo } from "@/data/types";
 import { nowIso } from "@/domain/time";
+import { referencedPhotoIds } from "@/domain/photoRefs";
 
 // fake-indexeddb cannot structured-clone a Blob (loses its prototype), so we
 // store the raw bytes + mime type and rebuild the Blob on read. `Photo`
@@ -50,9 +51,7 @@ export const photoRepo = {
    */
   async sweepOrphans(olderThanMs = 3_600_000): Promise<number> {
     const [pets, records, ids] = await Promise.all([db.pets.toArray(), db.records.toArray(), db.photos.toCollection().primaryKeys()]);
-    const referenced = new Set<string>();
-    for (const p of pets) if (p.photoId) referenced.add(p.photoId);
-    for (const r of records) if (!r.deletedAt) r.photoIds.forEach((id) => referenced.add(id));
+    const referenced = referencedPhotoIds(pets, records);
     const cutoff = Date.now() - olderThanMs;
     const orphans: string[] = [];
     for (const id of ids as string[]) {

@@ -2,6 +2,7 @@ import { db } from "@/data/db";
 import type { Pet, PetRecord, Photo, Setting } from "@/data/types";
 import { photoRepo } from "@/data/repos/photoRepo";
 import type { BackupData } from "@/domain/backup/schema";
+import { referencedPhotoIds } from "@/domain/photoRefs";
 
 // UI reads the schema version through the repo, never from @/data/db directly.
 export { SCHEMA_VERSION } from "@/data/db";
@@ -11,9 +12,7 @@ export const backupRepo = {
   async exportAll(): Promise<{ data: BackupData; photos: Map<string, Uint8Array> }> {
     // photos go through photoRepo: the stored row keeps raw bytes, photoRepo rebuilds the Blob.
     const [pets, records, allPhotos, settings] = await Promise.all([db.pets.toArray(), db.records.toArray(), photoRepo.listAll(), db.settings.toArray()]);
-    const referenced = new Set<string>();
-    for (const p of pets) if (p.photoId) referenced.add(p.photoId);
-    for (const r of records) if (!r.deletedAt) r.photoIds.forEach((id) => referenced.add(id));
+    const referenced = referencedPhotoIds(pets, records);
     const kept = allPhotos.filter((p) => referenced.has(p.id));
     const photos = new Map<string, Uint8Array>();
     for (const p of kept) photos.set(p.id, new Uint8Array(await p.blob.arrayBuffer()));
