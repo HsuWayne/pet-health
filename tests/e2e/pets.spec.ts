@@ -32,3 +32,19 @@ test("validation blocks an empty name", async ({ page }) => {
   await expect(page.getByRole("alert")).toContainText("請填名字");
   await expect(page).toHaveURL(/\/more\/pets\/new$/);
 });
+
+test("breed field suggests common breeds and accepts free text", async ({ page }) => {
+  await page.goto("/more/pets/new");
+  await page.getByLabel("名字").fill("阿柴");
+  const breed = page.getByRole("combobox", { name: "品種" });
+  await breed.fill("shi");
+  await page.getByRole("option", { name: /柴犬/ }).click();
+  await expect(breed).toHaveValue("柴犬");
+
+  await breed.fill("自家混種");
+  await expect(page.getByRole("listbox")).toHaveCount(0);
+  await page.getByRole("button", { name: "儲存" }).click();
+  await expect(page).toHaveURL(/\/more\/pets$/);
+  await page.getByRole("link", { name: /阿柴/ }).click();
+  await expect(page.getByRole("combobox", { name: "品種" })).toHaveValue("自家混種");
+});

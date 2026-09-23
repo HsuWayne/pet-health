@@ -11,12 +11,14 @@ import { PetAvatar } from "@/components/PetAvatar";
 import { ChoiceChips } from "@/components/form/ChoiceChips";
 import { Field } from "@/components/form/Field";
 import { toIntOrUndefined } from "@/components/form/formUtils";
+import { SearchSelect } from "@/components/form/SearchSelect";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
 import { petRepo } from "@/data/repos/petRepo";
 import { photoRepo } from "@/data/repos/photoRepo";
 import { usePhotoCapture } from "@/hooks/usePhotoCapture";
+import { searchBreeds } from "@/domain/breeds";
 import { SEX_LABEL, SPECIES_LABEL, ageText, daysSince, daysUntilAnniversary } from "@/domain/pet";
 import { EMPTY_PET_FORM, type PetFormValues, petFormSchema, toFormValues, toPetInput, toPetPatch } from "./petForm";
 
@@ -162,7 +164,20 @@ function PetFormBody({ petId }: { petId: string | undefined }) {
             />
           </Field>
           <Field label="品種" htmlFor="pet-breed" error={form.formState.errors.breed?.message}>
-            <Input id="pet-breed" className={input} {...form.register("breed")} />
+            <Controller
+              control={form.control}
+              name="breed"
+              render={({ field }) => (
+                <SearchSelect
+                  id="pet-breed"
+                  ariaLabel="品種"
+                  value={field.value ?? ""}
+                  onChange={field.onChange}
+                  options={searchBreeds(values.species, field.value ?? "").map((b) => ({ value: b.zh, label: b.zh, hint: b.en }))}
+                  placeholder="搜尋或直接輸入"
+                />
+              )}
+            />
           </Field>
           <div className="grid grid-cols-2 gap-3">
             <Field label="生日" htmlFor="pet-birthday" error={form.formState.errors.birthday?.message}>
@@ -225,7 +240,20 @@ function PetFormBody({ petId }: { petId: string | undefined }) {
             <Input id="mother-chip" inputMode="numeric" className={input} {...form.register("motherChipNumber")} />
           </Field>
           <Field label="母親品種" htmlFor="mother-breed">
-            <Input id="mother-breed" className={input} {...form.register("motherBreed")} />
+            <Controller
+              control={form.control}
+              name="motherBreed"
+              render={({ field }) => (
+                <SearchSelect
+                  id="mother-breed"
+                  ariaLabel="母親品種"
+                  value={field.value ?? ""}
+                  onChange={field.onChange}
+                  options={searchBreeds(values.species, field.value ?? "").map((b) => ({ value: b.zh, label: b.zh, hint: b.en }))}
+                  placeholder="搜尋或直接輸入"
+                />
+              )}
+            />
           </Field>
           <div className="grid grid-cols-2 gap-3">
             <Field label="母親出生年" htmlFor="mother-year" error={form.formState.errors.motherBirthYear?.message}>
