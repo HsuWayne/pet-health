@@ -69,6 +69,34 @@ describe("backup pack/unpack", () => {
     }
   });
 
+  it("rejects duplicate ids and photo references that are not in the zip", () => {
+    const broken: BackupData = {
+      ...data,
+      pets: [data.pets[0], { ...data.pets[0] }],
+      records: [{ ...data.records[0], photoIds: ["missing"] }],
+    };
+    const zip = packBackup(broken, photos, now, 2);
+    const result = unpackBackup(zip, schemas, 2);
+    expect(result.ok).toBe(false);
+    if (!result.ok) {
+      expect(result.errors).toContain("pets: id p1 重複");
+      expect(result.errors).toContain("records[0] (water): 找不到照片 missing");
+    }
+  });
+
+  it("ignores photo references on soft-deleted records", () => {
+    const withDeleted: BackupData = { ...data, records: [{ ...data.records[0], photoIds: ["gone"], deletedAt: now }] };
+    const result = unpackBackup(packBackup(withDeleted, photos, now, 2), schemas, 2);
+    expect(result.ok).toBe(true);
+  });
+
+  it("rejects malformed day strings in pet fields", () => {
+    const badPet: BackupData = { ...data, pets: [{ ...data.pets[0], anniversaries: [{ id: "a1", name: "x", icon: "Cake", date: "2026/01/01", remind: true }] }] };
+    const result = unpackBackup(packBackup(badPet, photos, now, 2), schemas, 2);
+    expect(result.ok).toBe(false);
+    if (!result.ok) expect(result.errors.join("\n")).toContain("pets[0].anniversaries[0].date");
+  });
+
   it("rejects a manifest from another app or bad schema rows", () => {
     const zip = zipSync({
       "manifest.json": strToU8(JSON.stringify({ app: "other", schemaVersion: 1, exportedAt: now, counts: { pets: 0, records: 0, photos: 0 } })),

@@ -9,6 +9,16 @@ function issues(prefix: string, error: ZodError): string[] {
   return error.issues.map((i) => `${prefix}${i.path.map((p) => (typeof p === "number" ? `[${p}]` : `.${String(p)}`)).join("")}: ${i.message}`);
 }
 
+function duplicateIds(rows: { id: string }[]): string[] {
+  const seen = new Set<string>();
+  const dup = new Set<string>();
+  for (const { id } of rows) {
+    if (seen.has(id)) dup.add(id);
+    seen.add(id);
+  }
+  return [...dup];
+}
+
 function parseJson(bytes: Uint8Array | undefined, name: string): { value?: unknown; error?: string } {
   if (!bytes) return { error: `缺少 ${name}` };
   try {
@@ -49,9 +59,18 @@ export function unpackBackup(bytes: Uint8Array, payloadSchemas: Record<string, Z
     return { ok: false, errors: [`備份來自較新版本的 App(schema ${manifest.data.schemaVersion}),請先更新 App 再還原。`] };
   }
 
+  for (const [table, rows] of [
+    ["pets", data.data.pets],
+    ["records", data.data.records],
+    ["photos", data.data.photos],
+  ] as const) {
+    for (const id of duplicateIds(rows)) errors.push(`${table}: id ${id} 重複`);
+  }
+  const photoIds = new Set(data.data.photos.map((p) => p.id));
   const petIds = new Set(data.data.pets.map((p) => p.id));
   data.data.records.forEach((r, i) => {
     if (!petIds.has(r.petId)) errors.push(`records[${i}] (${r.type}): 找不到寵物 ${r.petId}`);
+    if (!r.deletedAt) for (const pid of r.photoIds) if (!photoIds.has(pid)) errors.push(`records[${i}] (${r.type}): 找不到照片 ${pid}`);
     // Own-property lookup only: a type like "constructor" must not reach Object.prototype.
     const schema = Object.hasOwn(payloadSchemas, r.type) ? payloadSchemas[r.type] : undefined;
     if (schema) {

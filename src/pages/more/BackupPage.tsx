@@ -10,7 +10,7 @@ import { Label } from "@/components/ui/label";
 import { backupRepo, SCHEMA_VERSION } from "@/data/repos/backupRepo";
 import { SETTING_KEYS, settingsRepo } from "@/data/repos/settingsRepo";
 import { backupFileName, packBackup } from "@/domain/backup/pack";
-import type { BackupBundle } from "@/domain/backup/schema";
+import { type BackupBundle, backupDataSchema } from "@/domain/backup/schema";
 import { unpackBackup } from "@/domain/backup/unpack";
 import { dayKey, nowIso, timeLabel } from "@/domain/time";
 import { shareOrDownload } from "@/platform/share";
@@ -33,6 +33,13 @@ export default function BackupPage() {
     setExporting(true);
     try {
       const { data, photos } = await backupRepo.exportAll();
+      // A row the restore side would refuse must never make it into a backup file.
+      const check = backupDataSchema.safeParse(data);
+      if (!check.success) {
+        console.error(check.error);
+        toast.error("資料檢查未通過,沒有產生備份檔");
+        return;
+      }
       const exportedAt = nowIso();
       const bytes = packBackup(data, photos, exportedAt, SCHEMA_VERSION);
       const file = new File([bytes as BlobPart], backupFileName(exportedAt), { type: "application/zip" });

@@ -15,13 +15,13 @@ export const petSchema = z.object({
   breed: z.string().optional(),
   neutered: z.boolean().optional(),
   chip: z
-    .object({ number: z.string(), brand: z.string().optional(), registeredAt: z.string().optional(), registeredBy: z.string().optional() })
+    .object({ number: z.string(), brand: z.string().optional(), registeredAt: day.optional(), registeredBy: z.string().optional() })
     .optional(),
-  chipHistory: z.array(z.object({ date: z.string(), event: z.string(), note: z.string().optional() })),
+  chipHistory: z.array(z.object({ date: day, event: z.string(), note: z.string().optional() })),
   mother: z
     .object({ chipNumber: z.string().optional(), breed: z.string().optional(), birthYear: z.number().optional(), litterNo: z.number().optional() })
     .optional(),
-  anniversaries: z.array(z.object({ id: z.string(), name: z.string(), icon: z.string(), date: z.string(), remind: z.boolean() })),
+  anniversaries: z.array(z.object({ id: z.string(), name: z.string(), icon: z.string(), date: day, remind: z.boolean() })),
   archivedAt: iso.optional(),
   createdAt: iso,
   updatedAt: iso,
