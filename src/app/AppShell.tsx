@@ -1,6 +1,7 @@
 import { useEffect } from "react";
 import { Outlet } from "react-router";
 import { RecordSheetProvider } from "@/components/record/RecordSheetProvider";
+import { TodoBadge } from "@/components/todo/TodoBadge";
 import { Toaster } from "@/components/ui/sonner";
 import { photoRepo } from "@/data/repos/photoRepo";
 import { BottomNav } from "./BottomNav";
@@ -15,6 +16,7 @@ export function AppShell() {
   return (
     <RecordSheetProvider>
       <div className="min-h-dvh pb-[calc(56px+env(safe-area-inset-bottom)+16px)]">
+        <TodoBadge />
         <InstallHint />
         <Outlet />
         <BottomNav />
