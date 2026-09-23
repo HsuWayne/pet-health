@@ -1,0 +1,121 @@
+import { z } from "zod";
+import type { NewSchedule, Schedule, ScheduleRule, Weekday } from "@/data/types";
+
+const DAY = /^\d{4}-\d{2}-\d{2}$/;
+const TIME = /^\d{2}:\d{2}$/;
+const dayOrEmpty = z.string().regex(/^(\d{4}-\d{2}-\d{2})?$/, "日期格式錯誤");
+const time = z.string().regex(TIME, "請選時間");
+
+export const RULE_KINDS = ["daily", "weekly", "monthly", "interval", "once"] as const;
+export type RuleKind = (typeof RULE_KINDS)[number];
+export const RULE_KIND_LABEL: Record<RuleKind, string> = { daily: "每天", weekly: "每週", monthly: "每月", interval: "每 N 天", once: "單次" };
+
+export const ALERT_OPTIONS = ["0", "10", "30", "60"] as const;
+export type AlertOption = (typeof ALERT_OPTIONS)[number];
+export const ALERT_LABEL: Record<AlertOption, string> = { "0": "不提前", "10": "10 分鐘前", "30": "30 分鐘前", "60": "1 小時前" };
+
+export const scheduleFormSchema = z
+  .object({
+    petId: z.string().min(1, "請選寵物"),
+    recordType: z.string().min(1, "請選型別"),
+    title: z.string().trim().min(1, "請填標題").max(40, "最多 40 字"),
+    kind: z.enum(RULE_KINDS),
+    times: z.array(z.object({ value: time })).min(1, "至少一個時段").max(6, "最多 6 個時段"),
+    weekdays: z.array(z.string()),
+    time,
+    dayOfMonth: z.int({ error: "請填 1 到 31" }).min(1, "請填 1 到 31").max(31, "請填 1 到 31"),
+    everyDays: z.int({ error: "請填 1 到 365" }).min(1, "請填 1 到 365").max(365, "請填 1 到 365"),
+    onceDate: dayOrEmpty,
+    startDate: z.string().regex(DAY, "請選起始日"),
+    endDate: dayOrEmpty,
+    alert: z.enum(ALERT_OPTIONS),
+    active: z.boolean(),
+  })
+  .superRefine((v, ctx) => {
+    if (v.kind === "weekly" && v.weekdays.length === 0) ctx.addIssue({ code: "custom", path: ["weekdays"], message: "至少選一天" });
+    if (v.kind === "once" && !v.onceDate) ctx.addIssue({ code: "custom", path: ["onceDate"], message: "請選日期" });
+    if (v.kind !== "once" && v.endDate && v.endDate < v.startDate) ctx.addIssue({ code: "custom", path: ["endDate"], message: "結束日要晚於起始日" });
+  });
+export type ScheduleFormValues = z.infer<typeof scheduleFormSchema>;
+
+/** Every kind's fields carry a valid default so switching kinds never leaves stale errors. */
+export const EMPTY_SCHEDULE_FORM: ScheduleFormValues = {
+  petId: "",
+  recordType: "",
+  title: "",
+  kind: "daily",
+  times: [{ value: "08:00" }],
+  weekdays: [],
+  time: "09:00",
+  dayOfMonth: 1,
+  everyDays: 30,
+  onceDate: "",
+  startDate: "",
+  endDate: "",
+  alert: "0",
+  active: true,
+};
+
+function ruleFromForm(v: ScheduleFormValues): ScheduleRule {
+  switch (v.kind) {
+    case "daily":
+      return { kind: "daily", times: [...new Set(v.times.map((t) => t.value))].sort() };
+    case "weekly":
+      return { kind: "weekly", weekdays: [...new Set(v.weekdays.map(Number))].sort((a, b) => a - b) as Weekday[], time: v.time };
+    case "monthly":
+      return { kind: "monthly", dayOfMonth: v.dayOfMonth, time: v.time };
+    case "interval":
+      return { kind: "interval", everyDays: v.everyDays, time: v.time };
+    case "once":
+      return { kind: "once", date: v.onceDate, time: v.time };
+  }
+}
+
+function alertOption(minutes: number): AlertOption {
+  const s = String(minutes);
+  return (ALERT_OPTIONS as readonly string[]).includes(s) ? (s as AlertOption) : "0";
+}
+
+export function toFormValues(s: Schedule): ScheduleFormValues {
+  const r = s.rule;
+  return {
+    ...EMPTY_SCHEDULE_FORM,
+    petId: s.petId,
+    recordType: s.recordType,
+    title: s.title,
+    kind: r.kind,
+    times: r.kind === "daily" ? r.times.map((value) => ({ value })) : EMPTY_SCHEDULE_FORM.times,
+    weekdays: r.kind === "weekly" ? r.weekdays.map(String) : [],
+    time: r.kind === "daily" ? EMPTY_SCHEDULE_FORM.time : r.time,
+    dayOfMonth: r.kind === "monthly" ? r.dayOfMonth : EMPTY_SCHEDULE_FORM.dayOfMonth,
+    everyDays: r.kind === "interval" ? r.everyDays : EMPTY_SCHEDULE_FORM.everyDays,
+    onceDate: r.kind === "once" ? r.date : "",
+    startDate: s.startDate,
+    endDate: s.endDate ?? "",
+    alert: alertOption(s.alertMinutesBefore),
+    active: s.active,
+  };
+}
+
+/** A once schedule runs on its own date only: startDate = that date, no endDate. */
+export function toNewSchedule(v: ScheduleFormValues, template?: Record<string, unknown>): NewSchedule {
+  const once = v.kind === "once";
+  const s: NewSchedule = {
+    petId: v.petId,
+    recordType: v.recordType,
+    title: v.title.trim(),
+    rule: ruleFromForm(v),
+    alertMinutesBefore: Number(v.alert),
+    active: v.active,
+    startDate: once ? v.onceDate : v.startDate,
+  };
+  if (!once && v.endDate) s.endDate = v.endDate;
+  if (template) s.payloadTemplate = template;
+  return s;
+}
+
+/** Edit patch: cleared optionals are present as undefined so Dexie's update removes them. */
+export function toSchedulePatch(v: ScheduleFormValues, template?: Record<string, unknown>): Partial<NewSchedule> {
+  const s = toNewSchedule(v, template);
+  return { ...s, endDate: s.endDate, payloadTemplate: template };
+}
