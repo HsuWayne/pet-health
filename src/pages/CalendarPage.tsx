@@ -8,6 +8,7 @@ import { ChoiceChips } from "@/components/form/ChoiceChips";
 import { Fab } from "@/components/record/Fab";
 import { RecordCard } from "@/components/record/RecordCard";
 import { useRecordSheet } from "@/components/record/RecordSheetProvider";
+import { TodoList } from "@/components/todo/TodoList";
 import { recordRepo } from "@/data/repos/recordRepo";
 import type { PetRecord } from "@/data/types";
 import { categoryDots, dayHeading, groupByDay, monthGrid, monthRange, monthTitle, shiftMonth } from "@/domain/calendar";
@@ -62,6 +63,7 @@ export default function CalendarPage() {
   const dots = useMemo(() => categoryDots(monthRecords ?? [], (t) => getRecordType(t)?.category), [monthRecords]);
   const byDay = useMemo(() => groupByDay(monthRecords ?? []), [monthRecords]);
   const dayRecords = byDay.get(selectedDay) ?? [];
+  const todoDays = useMemo(() => [selectedDay], [selectedDay]);
 
   // Default-for-this-species types, plus any type actually present in the loaded records
   // (a cat may have an outing record). Registry order.
@@ -146,6 +148,8 @@ export default function CalendarPage() {
                 })}
               </div>
             </div>
+
+            <TodoList days={todoDays} selection={selection} showOverdueGroup={false} />
 
             <section>
               <h2 className="mb-2 px-1 font-heading text-base">{dayHeading(selectedDay, today)}</h2>
