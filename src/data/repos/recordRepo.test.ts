@@ -88,4 +88,14 @@ describe("recordRepo", () => {
     expect(Object.hasOwn(deleted!, "occurrenceKey")).toBe(false);
     await expect(recordRepo.add(rec("p1", "2026-09-17T02:00:00.000Z", "water", { occurrenceKey: "s1:2026-09-17" }))).resolves.toBeTruthy();
   });
+
+  it("listByOccurrenceKeys returns live records for exactly those keys", async () => {
+    const a = await recordRepo.add(rec("p1", "2026-09-23T00:00:00.000Z", "medication", { occurrenceKey: "s1:2026-09-23:08:00", source: "todo" }));
+    await recordRepo.add(rec("p1", "2026-09-23T10:00:00.000Z", "medication", { occurrenceKey: "s1:2026-09-23:18:00", source: "todo" }));
+    const gone = await recordRepo.add(rec("p1", "2026-09-22T00:00:00.000Z", "medication", { occurrenceKey: "s1:2026-09-22:08:00", source: "todo" }));
+    await recordRepo.softDelete(gone.id);
+    const list = await recordRepo.listByOccurrenceKeys(["s1:2026-09-23:08:00", "s1:2026-09-22:08:00", "nope"]);
+    expect(list.map((r) => r.id)).toEqual([a.id]);
+    expect(await recordRepo.listByOccurrenceKeys([])).toEqual([]);
+  });
 });

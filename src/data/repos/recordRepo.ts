@@ -54,4 +54,9 @@ export const recordRepo = {
       .filter(alive)
       .first();
   },
+  /** Exact lookup for todo done-state; soft-deleted rows have no key, the filter is belt and braces. */
+  listByOccurrenceKeys(keys: string[]): Promise<PetRecord[]> {
+    if (keys.length === 0) return Promise.resolve([]);
+    return db.records.where("occurrenceKey").anyOf(keys).filter(alive).toArray();
+  },
 };
