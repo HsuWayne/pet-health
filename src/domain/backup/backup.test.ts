@@ -7,7 +7,9 @@ import { unpackBackup } from "@/domain/backup/unpack";
 
 const now = "2026-09-17T01:02:03.000Z";
 const data: BackupData = {
-  pets: [{ id: "p1", name: "小黑", species: "dog", sex: "male", chipHistory: [], anniversaries: [], createdAt: now, updatedAt: now }],
+  pets: [
+    { id: "p1", name: "小黑", species: "dog", sex: "male", photoFocus: { x: 0.4, y: 0.6, scale: 1.5 }, chipHistory: [], anniversaries: [], createdAt: now, updatedAt: now },
+  ],
   records: [
     { id: "r1", petId: "p1", type: "water", occurredAt: now, photoIds: ["ph1"], payload: { amountMl: 100 }, source: "manual", createdAt: now, updatedAt: now },
     { id: "r2", petId: "p1", type: "future_type", occurredAt: now, photoIds: [], payload: { x: 1 }, source: "manual", createdAt: now, updatedAt: now },
@@ -78,6 +80,13 @@ describe("backup pack/unpack", () => {
       expect(result.errors.some((e) => e.startsWith("manifest"))).toBe(true);
       expect(result.errors.some((e) => e.startsWith("data"))).toBe(true);
     }
+  });
+
+  it("rejects a photoFocus outside its range", () => {
+    const bad: BackupData = { ...data, pets: [{ ...data.pets[0], photoFocus: { x: 0.5, y: 0.5, scale: 9 } }] };
+    const result = unpackBackup(packBackup(bad, photos, now, 2), schemas, 2);
+    expect(result.ok).toBe(false);
+    if (!result.ok) expect(result.errors.some((e) => e.includes("pets[0]"))).toBe(true);
   });
 
   it("refuses a backup written by a newer schema version", () => {

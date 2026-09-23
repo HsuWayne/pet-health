@@ -1,5 +1,7 @@
 import { expect, test } from "@playwright/test";
 
+const PNG_1X1 = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==", "base64");
+
 test("create, view and archive a pet", async ({ page }) => {
   await page.goto("/more");
   await page.getByRole("link", { name: "寵物" }).click();
@@ -47,4 +49,20 @@ test("breed field suggests common breeds and accepts free text", async ({ page }
   await expect(page).toHaveURL(/\/more\/pets$/);
   await page.getByRole("link", { name: /阿柴/ }).click();
   await expect(page.getByRole("combobox", { name: "品種" })).toHaveValue("自家混種");
+});
+
+test("avatar focus can be adjusted and survives reload", async ({ page }) => {
+  await page.goto("/more/pets/new");
+  await page.getByLabel("名字").fill("小花");
+  const chooser = page.waitForEvent("filechooser");
+  await page.getByRole("button", { name: "相簿" }).click();
+  await (await chooser).setFiles({ name: "a.png", mimeType: "image/png", buffer: PNG_1X1 });
+  await page.getByRole("button", { name: "調整頭像位置" }).click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByLabel("縮放").fill("2");
+  await dialog.getByRole("button", { name: "完成" }).click();
+  await page.getByRole("button", { name: "儲存" }).click();
+  await expect(page).toHaveURL(/\/more\/pets$/);
+  await page.getByRole("link", { name: /小花/ }).click();
+  await expect(page.getByRole("button", { name: "調整頭像位置" }).locator("img")).toHaveCSS("transform", /matrix\(2, 0, 0, 2/);
 });

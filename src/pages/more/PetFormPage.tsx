@@ -8,6 +8,7 @@ import { toast } from "sonner";
 import { TopBar } from "@/app/TopBar";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { PetAvatar } from "@/components/PetAvatar";
+import { PhotoFocusEditor } from "@/components/PhotoFocusEditor";
 import { ChoiceChips } from "@/components/form/ChoiceChips";
 import { Field } from "@/components/form/Field";
 import { toIntOrUndefined } from "@/components/form/formUtils";
@@ -17,9 +18,11 @@ import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
 import { petRepo } from "@/data/repos/petRepo";
 import { photoRepo } from "@/data/repos/photoRepo";
+import type { PhotoFocus } from "@/data/types";
 import { usePhotoCapture } from "@/hooks/usePhotoCapture";
 import { searchBreeds } from "@/domain/breeds";
 import { SEX_LABEL, SPECIES_LABEL, ageText, daysSince, daysUntilAnniversary } from "@/domain/pet";
+import { DEFAULT_FOCUS } from "@/domain/photoFocus";
 import { EMPTY_PET_FORM, type PetFormValues, petFormSchema, toFormValues, toPetInput, toPetPatch } from "./petForm";
 
 const input = "h-12 text-base";
@@ -43,6 +46,8 @@ function PetFormBody({ petId }: { petId: string | undefined }) {
   const chipHistory = useFieldArray({ control: form.control, name: "chipHistory" });
 
   const [photoId, setPhotoId] = useState<string>();
+  const [photoFocus, setPhotoFocus] = useState<PhotoFocus>();
+  const [focusOpen, setFocusOpen] = useState(false);
   const { busy: photoBusy, capture } = usePhotoCapture();
   const [archiveOpen, setArchiveOpen] = useState(false);
   const addedPhotoIds = useRef<string[]>([]);
@@ -54,6 +59,7 @@ function PetFormBody({ petId }: { petId: string | undefined }) {
       loadedRef.current = true;
       form.reset(toFormValues(pet));
       setPhotoId(pet.photoId);
+      setPhotoFocus(pet.photoFocus);
     }
   }, [pet, form]);
 
@@ -70,12 +76,14 @@ function PetFormBody({ petId }: { petId: string | undefined }) {
     if (!id) return;
     addedPhotoIds.current.push(id);
     setPhotoId(id);
+    // A new photo frames differently; start from the centre again.
+    setPhotoFocus(undefined);
   }
 
   async function onSubmit(values: PetFormValues) {
-    const data = toPetInput(values, photoId);
+    const data = toPetInput(values, photoId, photoFocus);
     if (isEdit && petId) {
-      await petRepo.update(petId, toPetPatch(values, photoId));
+      await petRepo.update(petId, toPetPatch(values, photoId, photoFocus));
       if (pet?.photoId && pet.photoId !== photoId) await photoRepo.remove(pet.photoId);
     } else {
       await petRepo.create(data);
@@ -108,7 +116,18 @@ function PetFormBody({ petId }: { petId: string | undefined }) {
       <TopBar title={isEdit ? (pet?.name ?? "寵物") : "新增寵物"} back />
       <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-4 px-4 pb-8">
         <div className="flex flex-col items-center gap-3 py-2">
-          <PetAvatar pet={{ name: values.name, species: values.species, photoId }} size={96} />
+          {photoId ? (
+            <button
+              type="button"
+              aria-label="調整頭像位置"
+              className="rounded-pill outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
+              onClick={() => setFocusOpen(true)}
+            >
+              <PetAvatar pet={{ name: values.name, species: values.species, photoId, photoFocus }} size={96} />
+            </button>
+          ) : (
+            <PetAvatar pet={{ name: values.name, species: values.species }} size={96} />
+          )}
           <div className="flex gap-2">
             <Button type="button" variant="outline" className="h-11 rounded-pill" disabled={photoBusy} onClick={() => changePhoto("camera")}>
               <Camera size={18} aria-hidden="true" /> 拍照
@@ -117,7 +136,16 @@ function PetFormBody({ petId }: { petId: string | undefined }) {
               <Images size={18} aria-hidden="true" /> 相簿
             </Button>
             {photoId && (
-              <Button type="button" variant="ghost" className="h-11 rounded-pill" aria-label="移除照片" onClick={() => setPhotoId(undefined)}>
+              <Button
+                type="button"
+                variant="ghost"
+                className="h-11 rounded-pill"
+                aria-label="移除照片"
+                onClick={() => {
+                  setPhotoId(undefined);
+                  setPhotoFocus(undefined);
+                }}
+              >
                 <X size={18} />
               </Button>
             )}
@@ -307,6 +335,7 @@ function PetFormBody({ petId }: { petId: string | undefined }) {
           </Button>
         )}
       </form>
+      <PhotoFocusEditor open={focusOpen} photoId={photoId} focus={photoFocus ?? DEFAULT_FOCUS} onChange={setPhotoFocus} onClose={() => setFocusOpen(false)} />
       <ConfirmDialog
         open={archiveOpen}
         onOpenChange={setArchiveOpen}

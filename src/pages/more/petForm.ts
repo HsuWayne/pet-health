@@ -1,5 +1,5 @@
 import { z } from "zod";
-import type { NewPet, Pet } from "@/data/types";
+import type { NewPet, Pet, PhotoFocus } from "@/data/types";
 
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
 const dayOrEmpty = z.string().regex(/^(\d{4}-\d{2}-\d{2})?$/, "日期格式錯誤");
@@ -88,7 +88,7 @@ export function toFormValues(pet: Pet): PetFormValues {
   };
 }
 
-export function toPetInput(v: PetFormValues, photoId: string | undefined): NewPet {
+export function toPetInput(v: PetFormValues, photoId: string | undefined, photoFocus?: PhotoFocus): NewPet {
   const chip = v.chipNumber
     ? compact({ number: v.chipNumber, brand: blank(v.chipBrand), registeredAt: blank(v.chipRegisteredAt), registeredBy: blank(v.chipRegisteredBy) })
     : undefined;
@@ -103,6 +103,8 @@ export function toPetInput(v: PetFormValues, photoId: string | undefined): NewPe
     homecomingDate: blank(v.homecomingDate),
     neutered: v.neutered,
     photoId,
+    // A focus without a photo would linger and be applied to the next one.
+    photoFocus: photoId ? photoFocus : undefined,
     chip,
     mother,
     // M1 has no icon picker; every custom anniversary uses the cake icon.
@@ -115,9 +117,10 @@ export function toPetInput(v: PetFormValues, photoId: string | undefined): NewPe
  * Patch for an edit: every optional key is listed so Dexie's `update` deletes the ones
  * the form left empty (`Table.update` removes a key whose value is `undefined`).
  */
-export function toPetPatch(v: PetFormValues, photoId: string | undefined): Partial<NewPet> {
+export function toPetPatch(v: PetFormValues, photoId: string | undefined, photoFocus?: PhotoFocus): Partial<NewPet> {
   const cleared: Partial<NewPet> = {
     photoId: undefined,
+    photoFocus: undefined,
     birthday: undefined,
     homecomingDate: undefined,
     breed: undefined,
@@ -125,5 +128,5 @@ export function toPetPatch(v: PetFormValues, photoId: string | undefined): Parti
     chip: undefined,
     mother: undefined,
   };
-  return { ...cleared, ...toPetInput(v, photoId) };
+  return { ...cleared, ...toPetInput(v, photoId, photoFocus) };
 }

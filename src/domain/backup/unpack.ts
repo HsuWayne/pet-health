@@ -5,7 +5,8 @@ import { type BackupBundle, backupDataSchema, manifestSchema } from "./schema";
 export type UnpackResult = { ok: true; bundle: BackupBundle } | { ok: false; errors: string[] };
 
 function issues(prefix: string, error: ZodError): string[] {
-  return error.issues.map((i) => `${prefix}${i.path.length ? "." + i.path.join(".") : ""}: ${i.message}`);
+  // Array indices read as pets[0] so a location matches the ones built by hand below.
+  return error.issues.map((i) => `${prefix}${i.path.map((p) => (typeof p === "number" ? `[${p}]` : `.${String(p)}`)).join("")}: ${i.message}`);
 }
 
 function parseJson(bytes: Uint8Array | undefined, name: string): { value?: unknown; error?: string } {

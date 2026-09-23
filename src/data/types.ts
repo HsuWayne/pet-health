@@ -34,11 +34,19 @@ export interface Anniversary {
   remind: boolean;
 }
 
+/** Which point of the photo sits in the middle of the avatar circle, and how far it is zoomed in. */
+export interface PhotoFocus {
+  x: number; // 0..1, 0.5 = centred
+  y: number; // 0..1, 0.5 = centred
+  scale: number; // 1..4
+}
+
 export interface Pet {
   id: string;
   name: string;
   species: Species;
   photoId?: string;
+  photoFocus?: PhotoFocus;
   birthday?: string; // YYYY-MM-DD
   homecomingDate?: string; // YYYY-MM-DD
   sex: Sex;

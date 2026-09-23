@@ -20,8 +20,15 @@ export class AppDB extends Dexie {
       records: "id, petId, occurredAt, [petId+occurredAt], [petId+type+occurredAt], &occurrenceKey",
       photos: "id",
     });
+    // M1 polish: pets.photoFocus (no index change).
+    this.version(3).stores({
+      settings: "key",
+      pets: "id, archivedAt, updatedAt",
+      records: "id, petId, occurredAt, [petId+occurredAt], [petId+type+occurredAt], &occurrenceKey",
+      photos: "id",
+    });
   }
 }
 
 export const db = new AppDB();
-export const SCHEMA_VERSION = 2;
+export const SCHEMA_VERSION = 3;

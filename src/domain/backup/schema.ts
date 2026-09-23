@@ -8,6 +8,7 @@ export const petSchema = z.object({
   name: z.string().min(1),
   species: z.enum(["dog", "cat"]),
   photoId: z.string().optional(),
+  photoFocus: z.object({ x: z.number().min(0).max(1), y: z.number().min(0).max(1), scale: z.number().min(1).max(4) }).optional(),
   birthday: day.optional(),
   homecomingDate: day.optional(),
   sex: z.enum(["male", "female", "unknown"]),
