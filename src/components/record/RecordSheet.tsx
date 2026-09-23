@@ -171,7 +171,7 @@ function TypedSheet({ def, record, initialPetId, pets, onClose, dismissRef }: Ty
         <span className={`flex size-11 items-center justify-center rounded-pill ${cls.soft} ${cls.text}`}>
           <Icon size={22} aria-hidden="true" />
         </span>
-        <div className="flex-1">
+        <div className="flex-1 text-left">
           <DrawerTitle className="font-heading">{def.label}</DrawerTitle>
           <p className="text-sm text-muted-foreground">{pet ? pet.name : "請選擇寵物"}</p>
         </div>
