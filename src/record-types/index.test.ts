@@ -2,9 +2,9 @@ import { describe, expect, it } from "vitest";
 import { getRecordType, listRecordTypes } from "@/record-types";
 
 describe("record type index", () => {
-  it("registers the 11 M1 types in display order", () => {
+  it("registers the 12 M1 types in display order", () => {
     expect(listRecordTypes().map((d) => d.code)).toEqual([
-      "feeding", "water", "weight", "poop", "pee", "litter_clean", "medication", "skin", "outing", "vet_visit", "note",
+      "feeding", "water", "weight", "poop", "pee", "litter_clean", "grooming", "medication", "skin", "outing", "vet_visit", "note",
     ]);
   });
 
