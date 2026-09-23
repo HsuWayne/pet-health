@@ -94,3 +94,32 @@ export interface Photo {
   byteSize: number;
   createdAt: string;
 }
+
+/** 0 = Sunday … 6 = Saturday (JS Date.getDay convention). */
+export type Weekday = 0 | 1 | 2 | 3 | 4 | 5 | 6;
+
+/** Times are "HH:mm" (24h, zero padded); dates are YYYY-MM-DD. */
+export type ScheduleRule =
+  | { kind: "daily"; times: string[] }
+  | { kind: "weekly"; weekdays: Weekday[]; time: string }
+  | { kind: "monthly"; dayOfMonth: number; time: string } // clamps to the last day of shorter months
+  | { kind: "interval"; everyDays: number; time: string } // counted from startDate
+  | { kind: "once"; date: string; time: string };
+
+export interface Schedule {
+  id: string;
+  petId: string;
+  recordType: string;
+  title: string;
+  rule: ScheduleRule;
+  alertMinutesBefore: number; // 0 = no alarm in the exported calendar
+  payloadTemplate?: Record<string, unknown>; // overlaid on the type's defaultPayload when a todo is ticked
+  active: boolean;
+  startDate: string; // YYYY-MM-DD
+  endDate?: string; // YYYY-MM-DD, inclusive
+  createdAt: string;
+  updatedAt: string;
+  deletedAt?: string;
+}
+
+export type NewSchedule = Omit<Schedule, "id" | "createdAt" | "updatedAt" | "deletedAt">;

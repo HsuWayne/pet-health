@@ -1,11 +1,12 @@
 import { Dexie, type EntityTable } from "dexie";
-import type { Pet, PetRecord, Photo, Setting } from "./types";
+import type { Pet, PetRecord, Photo, Setting, Schedule } from "./types";
 
 export class AppDB extends Dexie {
   settings!: EntityTable<Setting, "key">;
   pets!: EntityTable<Pet, "id">;
   records!: EntityTable<PetRecord, "id">;
   photos!: EntityTable<Photo, "id">;
+  schedules!: EntityTable<Schedule, "id">;
 
   constructor() {
     super("pet-health");
@@ -27,8 +28,16 @@ export class AppDB extends Dexie {
       records: "id, petId, occurredAt, [petId+occurredAt], [petId+type+occurredAt], &occurrenceKey",
       photos: "id",
     });
+    // M2: schedules. `active` is a boolean and cannot be an IndexedDB key; filter it in JS.
+    this.version(4).stores({
+      settings: "key",
+      pets: "id, archivedAt, updatedAt",
+      records: "id, petId, occurredAt, [petId+occurredAt], [petId+type+occurredAt], &occurrenceKey",
+      photos: "id",
+      schedules: "id, petId, updatedAt",
+    });
   }
 }
 
 export const db = new AppDB();
-export const SCHEMA_VERSION = 3;
+export const SCHEMA_VERSION = 4;
