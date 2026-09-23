@@ -14,7 +14,7 @@ interface ConfirmDialogProps {
 export function ConfirmDialog({ open, onOpenChange, title, description, confirmLabel = "確定", destructive = false, onConfirm }: ConfirmDialogProps) {
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="rounded-card">
+      <DialogContent className="rounded-card border border-border shadow-card">
         <DialogHeader>
           <DialogTitle className="font-heading">{title}</DialogTitle>
           {description && <DialogDescription>{description}</DialogDescription>}

@@ -11,7 +11,7 @@ interface FieldProps {
 
 export function Field({ label, htmlFor, error, hint, children }: FieldProps) {
   return (
-    <div className="space-y-1.5">
+    <div className="min-w-0 space-y-1.5">
       <Label htmlFor={htmlFor} className="text-sm font-semibold text-foreground">
         {label}
       </Label>
