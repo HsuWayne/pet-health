@@ -1,0 +1,124 @@
+import { differenceInYears } from "date-fns";
+import type { Pet, PetRecord, Schedule } from "@/data/types";
+import { backupStatus } from "@/domain/backupStatus";
+import { occurrenceKey, occurrencesOn } from "@/domain/schedule/occurrences";
+import { dayKey, fromDayKey } from "@/domain/time";
+
+export const TODO_WINDOW_DAYS = 7;
+
+export interface TodoItem {
+  /** schedule: the occurrenceKey; anniversary: `anniv:<petId>:<id>:<day>`; backup: `backup:<day>` */
+  key: string;
+  kind: "schedule" | "anniversary" | "backup";
+  petId: string | null;
+  dayKey: string;
+  time?: string;
+  title: string;
+  recordType?: string;
+  scheduleId?: string;
+  done: boolean;
+  recordId?: string;
+  /** Past day and not done. */
+  overdue: boolean;
+  /** Can be ticked: a schedule row on today or a past day. */
+  editable: boolean;
+  tone?: "warn" | "danger";
+}
+
+export interface BuildTodosInput {
+  schedules: Schedule[];
+  pets: Pet[];
+  records: PetRecord[];
+  days: string[];
+  today: string;
+  lastBackupAt: string | null;
+}
+
+/** The dayKeys shown on the home page: `daysBack` days before today, then today. */
+export function todoWindow(todayKey: string, daysBack = TODO_WINDOW_DAYS): string[] {
+  const t = fromDayKey(todayKey);
+  return Array.from({ length: daysBack + 1 }, (_, i) => dayKey(new Date(t.getFullYear(), t.getMonth(), t.getDate() - daysBack + i)));
+}
+
+/** Every occurrenceKey the UI has to look up for these schedules and days. */
+export function expectedKeys(schedules: Schedule[], days: string[]): string[] {
+  const keys: string[] = [];
+  for (const s of schedules) for (const day of days) for (const time of occurrencesOn(s, day)) keys.push(occurrenceKey(s.id, day, time));
+  return keys;
+}
+
+/** True when `dateKey`'s month/day falls on `day` (Feb 29 rolls to Mar 1 in common years). */
+function anniversaryFallsOn(dateKey: string, day: string): boolean {
+  if (dateKey > day) return false;
+  const d = fromDayKey(dateKey);
+  const year = fromDayKey(day).getFullYear();
+  return dayKey(new Date(year, d.getMonth(), d.getDate())) === day;
+}
+
+function anniversaryRows(pet: Pet, day: string): TodoItem[] {
+  const rows: TodoItem[] = [];
+  const row = (id: string, title: string): TodoItem => ({ key: `anniv:${pet.id}:${id}:${day}`, kind: "anniversary", petId: pet.id, dayKey: day, title, done: false, overdue: false, editable: false });
+  if (pet.birthday && anniversaryFallsOn(pet.birthday, day)) {
+    const years = differenceInYears(fromDayKey(day), fromDayKey(pet.birthday));
+    if (years >= 1) rows.push(row("birthday", `${pet.name} ${years} 歲生日`));
+  }
+  if (pet.homecomingDate && anniversaryFallsOn(pet.homecomingDate, day)) {
+    const years = differenceInYears(fromDayKey(day), fromDayKey(pet.homecomingDate));
+    if (years >= 1) rows.push(row("homecoming", `${pet.name} 到家 ${years} 週年`));
+  }
+  for (const a of pet.anniversaries) if (a.remind && anniversaryFallsOn(a.date, day)) rows.push(row(a.id, `${pet.name}:${a.name}`));
+  return rows;
+}
+
+const KIND_RANK: Record<TodoItem["kind"], number> = { anniversary: 0, backup: 1, schedule: 2 };
+
+export function buildTodos(input: BuildTodosInput): TodoItem[] {
+  const { schedules, pets, records, days, today, lastBackupAt } = input;
+  const petIndex = new Map(pets.map((p, i) => [p.id, i]));
+  const recordByKey = new Map<string, PetRecord>();
+  for (const r of records) if (r.occurrenceKey) recordByKey.set(r.occurrenceKey, r);
+
+  const items: TodoItem[] = [];
+  for (const day of days) {
+    const past = day < today;
+    const future = day > today;
+    for (const pet of pets) items.push(...anniversaryRows(pet, day));
+    if (day === today) {
+      const status = backupStatus(lastBackupAt, true, fromDayKey(today));
+      if (status.level !== "ok") {
+        items.push({ key: `backup:${day}`, kind: "backup", petId: null, dayKey: day, title: status.message, done: false, overdue: false, editable: false, tone: status.level });
+      }
+    }
+    for (const s of schedules) {
+      if (!petIndex.has(s.petId)) continue;
+      for (const time of occurrencesOn(s, day)) {
+        const key = occurrenceKey(s.id, day, time);
+        const record = recordByKey.get(key);
+        items.push({
+          key,
+          kind: "schedule",
+          petId: s.petId,
+          dayKey: day,
+          time,
+          title: s.title,
+          recordType: s.recordType,
+          scheduleId: s.id,
+          done: record !== undefined,
+          recordId: record?.id,
+          overdue: past && record === undefined,
+          editable: !future,
+        });
+      }
+    }
+  }
+
+  // Array.prototype.sort is stable: rows that tie keep insertion order
+  // (anniversaries: birthday, homecoming, custom; schedules: repo order).
+  return items.sort(
+    (a, b) =>
+      a.dayKey.localeCompare(b.dayKey) ||
+      KIND_RANK[a.kind] - KIND_RANK[b.kind] ||
+      (a.time ?? "").localeCompare(b.time ?? "") ||
+      (petIndex.get(a.petId ?? "") ?? -1) - (petIndex.get(b.petId ?? "") ?? -1),
+  );
+}
