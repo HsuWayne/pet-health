@@ -61,10 +61,7 @@ test("missed days show as overdue and can be ticked from the calendar", async ({
   const boxes = page.getByRole("checkbox", { name: "心絲蟲藥 08:00" });
   await expect(boxes).toHaveCount(4);
   await boxes.first().click();
-  // Ticking a row makes it no-longer-overdue, so TodoList moves it from the 逾期
-  // group into 今天 — its DOM position changes, so re-querying `.first()` would
-  // now hit a still-unchecked row. Assert on the checked state directly instead.
-  await expect(page.getByRole("checkbox", { name: "心絲蟲藥 08:00", checked: true })).toHaveCount(1);
+  await expect(boxes.first()).toBeChecked();
 
   await page.goto("/calendar");
   const yesterday = localDay(-1);
