@@ -1,9 +1,13 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { db } from "@/data/db";
 import { photoRepo } from "@/data/repos/photoRepo";
+import { petRepo } from "@/data/repos/petRepo";
+import { recordRepo } from "@/data/repos/recordRepo";
 
 describe("photoRepo", () => {
   beforeEach(async () => {
+    await db.pets.clear();
+    await db.records.clear();
     await db.photos.clear();
   });
 
@@ -23,5 +27,19 @@ describe("photoRepo", () => {
     await photoRepo.remove(a.id);
     expect((await photoRepo.listAll()).length).toBe(1);
     expect(await photoRepo.get(a.id)).toBeUndefined();
+  });
+
+  it("sweepOrphans deletes unreferenced photos older than an hour", async () => {
+    const avatar = await photoRepo.add(new Blob([new Uint8Array([1])]), 1, 1);
+    const attached = await photoRepo.add(new Blob([new Uint8Array([2])]), 1, 1);
+    const oldOrphan = await photoRepo.add(new Blob([new Uint8Array([3])]), 1, 1);
+    const freshOrphan = await photoRepo.add(new Blob([new Uint8Array([4])]), 1, 1);
+    const pet = await petRepo.create({ name: "A", species: "dog", sex: "unknown", chipHistory: [], anniversaries: [], photoId: avatar.id });
+    await recordRepo.add({ petId: pet.id, type: "water", occurredAt: "2026-09-17T00:00:00.000Z", photoIds: [attached.id], payload: { amountMl: 1 }, source: "manual" });
+    const twoHoursAgo = new Date(Date.now() - 2 * 3_600_000).toISOString();
+    await db.photos.update(oldOrphan.id, { createdAt: twoHoursAgo });
+
+    expect(await photoRepo.sweepOrphans()).toBe(1);
+    expect((await photoRepo.listAll()).map((p) => p.id).sort()).toEqual([avatar.id, attached.id, freshOrphan.id].sort());
   });
 });

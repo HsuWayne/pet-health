@@ -44,4 +44,23 @@ export const photoRepo = {
     const stored: StoredPhoto = { ...meta, bytes: bytes.slice().buffer, type: "image/jpeg" };
     return stored as unknown as Photo;
   },
+  /**
+   * Delete photos no pet avatar and no live record points at. Only rows older than
+   * `olderThanMs` go, so a photo picked in a form that is still open survives.
+   */
+  async sweepOrphans(olderThanMs = 3_600_000): Promise<number> {
+    const [pets, records, ids] = await Promise.all([db.pets.toArray(), db.records.toArray(), db.photos.toCollection().primaryKeys()]);
+    const referenced = new Set<string>();
+    for (const p of pets) if (p.photoId) referenced.add(p.photoId);
+    for (const r of records) if (!r.deletedAt) r.photoIds.forEach((id) => referenced.add(id));
+    const cutoff = Date.now() - olderThanMs;
+    const orphans: string[] = [];
+    for (const id of ids as string[]) {
+      if (referenced.has(id)) continue;
+      const row = (await db.photos.get(id)) as unknown as StoredPhoto | undefined;
+      if (row && new Date(row.createdAt).getTime() < cutoff) orphans.push(id);
+    }
+    await db.photos.bulkDelete(orphans);
+    return orphans.length;
+  },
 };
