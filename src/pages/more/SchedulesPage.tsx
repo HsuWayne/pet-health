@@ -54,6 +54,7 @@ export default function SchedulesPage() {
   const effectiveScope: Scope = pet ? scope : "all";
   const scopePets = effectiveScope === "all" ? pets : pets.filter((p) => p.id === pet?.id);
   const exportable = schedules.filter((s) => s.active && scopePets.some((p) => p.id === s.petId));
+  const visible = schedules.filter((s) => pets.some((p) => p.id === s.petId));
 
   async function exportIcs() {
     setExporting(true);
@@ -104,7 +105,7 @@ export default function SchedulesPage() {
           </section>
         )}
 
-        {schedules.length === 0 ? (
+        {visible.length === 0 ? (
           <EmptyState
             icon={BellRing}
             title="還沒有提醒"
@@ -117,7 +118,7 @@ export default function SchedulesPage() {
           />
         ) : (
           pets.map((p) => {
-            const list = schedules.filter((s) => s.petId === p.id);
+            const list = visible.filter((s) => s.petId === p.id);
             if (list.length === 0) return null;
             return (
               <section key={p.id}>

@@ -89,12 +89,16 @@ function scheduleEvents(s: Schedule, pet: Pet): IcsEvent[] {
       return [...new Set(r.times)].sort().map((t, i) => ({ ...base, uid: `${s.id}-${i}@pet-health`, dtstart: `DTSTART:${localDateTime(s.startDate, t)}`, rrule: `FREQ=DAILY${until}` }));
     case "weekly": {
       const days = [...new Set(r.weekdays)].sort((a, b) => a - b);
-      return [{ ...base, uid, dtstart: `DTSTART:${localDateTime(firstWeekly(s.startDate, days), r.time)}`, rrule: `FREQ=WEEKLY;BYDAY=${days.map((d) => BYDAY[d]).join(",")}${until}` }];
+      const first = firstWeekly(s.startDate, days);
+      if (s.endDate && first > s.endDate) return [];
+      return [{ ...base, uid, dtstart: `DTSTART:${localDateTime(first, r.time)}`, rrule: `FREQ=WEEKLY;BYDAY=${days.map((d) => BYDAY[d]).join(",")}${until}` }];
     }
     case "monthly": {
       // Days 29-31 do not exist in every month; "day n or the last day" keeps the app's clamp rule.
+      const first = firstMonthly(s.startDate, r.dayOfMonth);
+      if (s.endDate && first > s.endDate) return [];
       const byDay = r.dayOfMonth <= 28 ? `BYMONTHDAY=${r.dayOfMonth}` : `BYMONTHDAY=${r.dayOfMonth},-1;BYSETPOS=1`;
-      return [{ ...base, uid, dtstart: `DTSTART:${localDateTime(firstMonthly(s.startDate, r.dayOfMonth), r.time)}`, rrule: `FREQ=MONTHLY;${byDay}${until}` }];
+      return [{ ...base, uid, dtstart: `DTSTART:${localDateTime(first, r.time)}`, rrule: `FREQ=MONTHLY;${byDay}${until}` }];
     }
     case "interval":
       return [{ ...base, uid, dtstart: `DTSTART:${localDateTime(s.startDate, r.time)}`, rrule: `FREQ=DAILY;INTERVAL=${r.everyDays}${until}` }];

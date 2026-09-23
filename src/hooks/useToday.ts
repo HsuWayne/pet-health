@@ -7,8 +7,12 @@ import { dayKey, msUntilNextMidnight } from "@/domain/time";
  */
 export function useToday(): string {
   const [today, setToday] = useState(() => dayKey(new Date()));
+  const [tick, setTick] = useState(0);
   useEffect(() => {
-    const refresh = () => setToday(dayKey(new Date()));
+    const refresh = () => {
+      setToday(dayKey(new Date()));
+      setTick((t) => t + 1);
+    };
     const onVisible = () => {
       if (document.visibilityState === "visible") refresh();
     };
@@ -18,6 +22,6 @@ export function useToday(): string {
       document.removeEventListener("visibilitychange", onVisible);
       clearTimeout(timer);
     };
-  }, [today]);
+  }, [tick]);
   return today;
 }

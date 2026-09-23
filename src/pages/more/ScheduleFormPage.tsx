@@ -74,7 +74,10 @@ function ScheduleFormBody({ scheduleId }: { scheduleId: string | undefined }) {
   const navigate = useNavigate();
   const isEdit = Boolean(scheduleId);
   const { pets, pet: currentPet, loading: petsLoading } = useCurrentPet();
-  const schedule = useLiveQuery(() => (scheduleId ? scheduleRepo.get(scheduleId) : Promise.resolve(undefined)), [scheduleId]);
+  const schedule = useLiveQuery(
+    () => (scheduleId ? scheduleRepo.get(scheduleId).then((s) => (s && !s.deletedAt ? s : null)) : Promise.resolve(undefined)),
+    [scheduleId],
+  );
 
   const form = useForm<ScheduleFormValues>({ resolver: zodResolver(scheduleFormSchema), defaultValues: EMPTY_SCHEDULE_FORM });
   const times = useFieldArray({ control: form.control, name: "times" });
@@ -119,7 +122,7 @@ function ScheduleFormBody({ scheduleId }: { scheduleId: string | undefined }) {
     setTemplateError(undefined);
     let template: Record<string, unknown> | undefined;
     const tf = templateRef.current;
-    const hadTemplate = schedule?.recordType === v.recordType && schedule.payloadTemplate !== undefined;
+    const hadTemplate = schedule != null && schedule.recordType === v.recordType && schedule.payloadTemplate !== undefined;
     if (tf && def?.Form && (tf.formState.isDirty || hadTemplate)) {
       if (!(await tf.trigger("payload"))) {
         setTemplateOpen(true);
@@ -142,6 +145,16 @@ function ScheduleFormBody({ scheduleId }: { scheduleId: string | undefined }) {
   }
 
   if (petsLoading || (isEdit && schedule === undefined)) return <TopBar title="提醒" back />;
+  if (isEdit && schedule === null) {
+    return (
+      <>
+        <TopBar title="提醒" back />
+        <main className="px-4">
+          <p className="text-sm text-muted-foreground">找不到這個提醒,可能已被刪除。</p>
+        </main>
+      </>
+    );
+  }
   if (pets.length === 0) {
     return (
       <>
@@ -291,7 +304,7 @@ function ScheduleFormBody({ scheduleId }: { scheduleId: string | undefined }) {
             key={def.code}
             def={def}
             species={species}
-            initialPayload={schedule?.recordType === def.code ? schedule.payloadTemplate : undefined}
+            initialPayload={schedule && schedule.recordType === def.code ? schedule.payloadTemplate : undefined}
             formRef={templateRef}
             open={templateOpen}
             onToggle={setTemplateOpen}

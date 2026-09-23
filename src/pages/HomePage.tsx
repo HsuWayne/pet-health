@@ -30,9 +30,9 @@ export default function HomePage() {
 
   const allTodayRecords = useLiveQuery(() => {
     if (!selection) return Promise.resolve([]);
-    const { from, to } = dayRangeIso(dayKey(today));
+    const { from, to } = dayRangeIso(todayKey);
     return recordRepo.listBetween(petQuery, from, to);
-  }, [selection]);
+  }, [selection, todayKey]);
   const petIdsKey = pets.map((p) => p.id).join(",");
   const recent = useLiveQuery(
     () => (selection ? recordRepo.listRecent(petQuery, 3, selection === ALL_PETS ? petIdsKey.split(",") : undefined) : Promise.resolve([])),

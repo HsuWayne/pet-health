@@ -1,5 +1,5 @@
 import { Cake, TriangleAlert } from "lucide-react";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { Link } from "react-router";
 import { toast } from "sonner";
 import { CategoryDot } from "@/components/CategoryDot";
@@ -33,6 +33,7 @@ export function TodoList({ days, selection, showOverdueGroup }: TodoListProps) {
   const { items, schedules, pets, loading } = useTodos(days, selection);
   const sheet = useRecordSheet();
   const [confirmItem, setConfirmItem] = useState<TodoItem | null>(null);
+  const tickedHere = useRef<Set<string>>(new Set());
   if (loading) return null;
 
   const toggle: Toggle = async (item, checked) => {
@@ -47,6 +48,7 @@ export function TodoList({ days, selection, showOverdueGroup }: TodoListProps) {
       try {
         const result = await todoRepo.complete(item, schedule, def);
         if (result === "invalid-template") toast.error("範本已失效,請編輯排程");
+        else tickedHere.current.add(item.key);
       } catch (err) {
         console.error(err);
         toast.error("無法建立紀錄");
@@ -54,12 +56,18 @@ export function TodoList({ days, selection, showOverdueGroup }: TodoListProps) {
       return;
     }
     if (!item.recordId) return;
-    const record = await recordRepo.get(item.recordId);
-    if (record && (record.photoIds.length > 0 || record.note)) {
-      setConfirmItem(item);
-      return;
+    try {
+      const record = await recordRepo.get(item.recordId);
+      if (record && (record.photoIds.length > 0 || record.note)) {
+        setConfirmItem(item);
+        return;
+      }
+      await todoRepo.uncomplete(item);
+      tickedHere.current.delete(item.key);
+    } catch (err) {
+      console.error(err);
+      toast.error("無法取消打勾");
     }
-    await todoRepo.uncomplete(item);
   };
 
   const open: Open = async (item) => {
@@ -71,7 +79,15 @@ export function TodoList({ days, selection, showOverdueGroup }: TodoListProps) {
   const petName = (id: string | null) => pets.find((p) => p.id === id)?.name;
   const groupByPet = selection === ALL_PETS;
 
-  if (items.length === 0) {
+  // Home mode groups by day: 逾期 keeps only unfinished schedule rows (or ones just ticked this
+  // mount, so they stay in place struck through instead of jumping away). Anniversaries never
+  // show on a past day; they only appear on their own day (the calendar's job).
+  const today = days[days.length - 1];
+  const past = items.filter((i) => i.dayKey < today && i.kind === "schedule" && (!i.done || tickedHere.current.has(i.key)));
+  const current = items.filter((i) => i.dayKey >= today);
+  const homeEmpty = showOverdueGroup && past.length === 0 && current.length === 0;
+
+  if (homeEmpty || items.length === 0) {
     if (!showOverdueGroup) return null;
     return (
       <section aria-label="待辦" className="rounded-card bg-card p-4 shadow-card">
@@ -84,11 +100,6 @@ export function TodoList({ days, selection, showOverdueGroup }: TodoListProps) {
       </section>
     );
   }
-
-  // Home mode groups by day: everything before today is 逾期 (done rows stay there, struck through).
-  const today = days[days.length - 1];
-  const past = items.filter((i) => i.dayKey < today);
-  const current = items.filter((i) => i.dayKey >= today);
 
   return (
     <section aria-label="待辦" className="space-y-3">
@@ -108,7 +119,14 @@ export function TodoList({ days, selection, showOverdueGroup }: TodoListProps) {
         confirmLabel="確定取消"
         destructive
         onConfirm={async () => {
-          if (confirmItem) await todoRepo.uncomplete(confirmItem);
+          if (!confirmItem) return;
+          try {
+            await todoRepo.uncomplete(confirmItem);
+            tickedHere.current.delete(confirmItem.key);
+          } catch (err) {
+            console.error(err);
+            toast.error("無法取消打勾");
+          }
         }}
       />
     </section>
@@ -176,7 +194,7 @@ function Row({ item, showDate, onToggle, onOpen }: { item: TodoItem; showDate: b
   return (
     <li className="flex min-h-12 items-center gap-3 border-b border-border px-4 last:border-b-0">
       <Checkbox
-        aria-label={`${item.title} ${item.time}`}
+        aria-label={showDate ? `${item.title} ${item.time} ${shortDate(item.dayKey)}` : `${item.title} ${item.time}`}
         checked={item.done}
         disabled={!item.editable || !def}
         onCheckedChange={(checked) => void onToggle(item, checked)}

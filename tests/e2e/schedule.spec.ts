@@ -58,18 +58,35 @@ test("missed days show as overdue and can be ticked from the calendar", async ({
 
   await page.goto("/");
   await expect(page.getByRole("heading", { name: "逾期" })).toBeVisible();
-  const boxes = page.getByRole("checkbox", { name: "心絲蟲藥 08:00" });
+  const boxes = page.getByRole("checkbox", { name: /^心絲蟲藥 08:00/ });
   await expect(boxes).toHaveCount(4);
   await boxes.first().click();
   await expect(boxes.first()).toBeChecked();
 
   await page.goto("/calendar");
   const yesterday = localDay(-1);
+  if (yesterday.getMonth() !== new Date().getMonth()) {
+    await page.getByRole("button", { name: "上個月" }).click();
+  }
   await page.getByRole("button", { name: `${yesterday.getMonth() + 1}月${yesterday.getDate()}日`, exact: true }).click();
   const box = page.getByRole("checkbox", { name: "心絲蟲藥 08:00" });
   await box.click();
   await expect(box).toBeChecked();
   await expect(page.getByRole("button", { name: /用藥.*藥物/ })).toBeVisible();
+});
+
+test("a ticked past day does not reappear as overdue after reload", async ({ page }) => {
+  await createPet(page, "小黑");
+  await createSchedule(page, "心絲蟲藥", localDay(-3));
+
+  await page.goto("/");
+  const boxes = page.getByRole("checkbox", { name: /^心絲蟲藥 08:00/ });
+  await boxes.first().click();
+  await expect(boxes.first()).toBeChecked();
+
+  await page.reload();
+  await expect(page.getByRole("checkbox", { name: /^心絲蟲藥 08:00/ })).toHaveCount(3);
+  await expect(page.getByRole("checkbox", { name: /^心絲蟲藥 08:00/, checked: true })).toHaveCount(0);
 });
 
 test("weekly needs a weekday; the schedule can be edited and deleted", async ({ page }) => {

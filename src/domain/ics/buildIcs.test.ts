@@ -62,6 +62,23 @@ describe("buildIcs", () => {
     expect(events(outside)).toHaveLength(0);
   });
 
+  it("skips a schedule whose first occurrence falls after endDate", () => {
+    const weekly = buildIcs({
+      schedules: [sched({ rule: { kind: "weekly", weekdays: [1], time: "20:00" }, startDate: "2026-09-23", endDate: "2026-09-25" })],
+      pets: [pet],
+      now,
+    });
+    expect(events(weekly)).toHaveLength(0);
+    const monthly = buildIcs({
+      schedules: [sched({ rule: { kind: "monthly", dayOfMonth: 15, time: "09:00" }, startDate: "2026-09-23", endDate: "2026-10-10" })],
+      pets: [pet],
+      now,
+    });
+    expect(events(monthly)).toHaveLength(0);
+    const daily = buildIcs({ schedules: [sched({ startDate: "2026-09-01", endDate: "2026-08-01" })], pets: [pet], now });
+    expect(events(daily)).toHaveLength(0);
+  });
+
   it("skips inactive schedules and schedules of pets not passed in", () => {
     const ics = buildIcs({ schedules: [sched({ active: false }), sched({ id: "s2", petId: "other" })], pets: [pet], now });
     expect(events(ics)).toHaveLength(0);
