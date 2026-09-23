@@ -44,6 +44,14 @@ describe("recordRepo", () => {
     expect((await recordRepo.listRecent(null, 1))[0].petId).toBe("p2");
   });
 
+  it("listRecent with petIds keeps only those pets in all-pets mode", async () => {
+    await recordRepo.add(rec("p1", "2026-09-17T01:00:00.000Z"));
+    await recordRepo.add(rec("archived", "2026-09-17T05:00:00.000Z"));
+    await recordRepo.add(rec("p2", "2026-09-17T03:00:00.000Z"));
+    const list = await recordRepo.listRecent(null, 3, ["p1", "p2"]);
+    expect(list.map((r) => r.petId)).toEqual(["p2", "p1"]);
+  });
+
   it("latestOfType uses the compound type index", async () => {
     await recordRepo.add(rec("p1", "2026-09-10T00:00:00.000Z", "weight", { payload: { kg: 10 } }));
     await recordRepo.add(rec("p1", "2026-09-12T00:00:00.000Z", "weight", { payload: { kg: 10.4 } }));

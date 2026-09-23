@@ -33,12 +33,18 @@ export const recordRepo = {
         : db.records.where("[petId+occurredAt]").between([petId, fromIso], [petId, toIso], true, true);
     return q.filter(alive).toArray();
   },
-  listRecent(petId: string | null, limit: number): Promise<PetRecord[]> {
+  /** petIds: in all-pets mode (petId === null) keep only these pets' records. */
+  listRecent(petId: string | null, limit: number, petIds?: string[]): Promise<PetRecord[]> {
+    const keep = petId === null && petIds ? new Set(petIds) : null;
     const q =
       petId === null
         ? db.records.orderBy("occurredAt")
         : db.records.where("[petId+occurredAt]").between([petId, Dexie.minKey], [petId, Dexie.maxKey]);
-    return q.reverse().filter(alive).limit(limit).toArray();
+    return q
+      .reverse()
+      .filter((r) => alive(r) && (keep === null || keep.has(r.petId)))
+      .limit(limit)
+      .toArray();
   },
   latestOfType(petId: string, type: string): Promise<PetRecord | undefined> {
     return db.records
