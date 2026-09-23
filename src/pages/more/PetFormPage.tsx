@@ -201,7 +201,7 @@ function PetFormBody({ petId }: { petId: string | undefined }) {
                   ariaLabel="品種"
                   value={field.value ?? ""}
                   onChange={field.onChange}
-                  options={searchBreeds(values.species, field.value ?? "").map((b) => ({ value: b.zh, label: b.zh, hint: b.en }))}
+                  options={searchBreeds(values.species, field.value ?? "", Infinity).map((b) => ({ value: b.zh, label: b.zh, hint: b.en }))}
                   placeholder="搜尋或直接輸入"
                 />
               )}
@@ -277,7 +277,7 @@ function PetFormBody({ petId }: { petId: string | undefined }) {
                   ariaLabel="母親品種"
                   value={field.value ?? ""}
                   onChange={field.onChange}
-                  options={searchBreeds(values.species, field.value ?? "").map((b) => ({ value: b.zh, label: b.zh, hint: b.en }))}
+                  options={searchBreeds(values.species, field.value ?? "", Infinity).map((b) => ({ value: b.zh, label: b.zh, hint: b.en }))}
                   placeholder="搜尋或直接輸入"
                 />
               )}

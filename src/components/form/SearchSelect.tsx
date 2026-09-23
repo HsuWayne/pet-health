@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { Input } from "@/components/ui/input";
 
 interface SearchSelectOption {
@@ -19,6 +19,8 @@ interface SearchSelectProps {
 /** Combobox: free text plus a suggestion list, filtered by the caller and passed in as `options`. */
 export function SearchSelect({ id, value, onChange, options, placeholder, ariaLabel }: SearchSelectProps) {
   const [open, setOpen] = useState(false);
+  // Touch-scrolling the list blurs the input on iOS; keep the list open until the touch ends.
+  const touchingList = useRef(false);
   const listboxId = `${id}-listbox`;
   const showList = open && options.length > 0;
 
@@ -37,13 +39,26 @@ export function SearchSelect({ id, value, onChange, options, placeholder, ariaLa
         value={value}
         onChange={(e) => onChange(e.target.value)}
         onFocus={() => setOpen(true)}
-        onBlur={() => setTimeout(() => setOpen(false), 150)}
+        onBlur={() => setTimeout(() => { if (!touchingList.current) setOpen(false); }, 150)}
         onKeyDown={(e) => {
           if (e.key === "Escape") setOpen(false);
         }}
       />
       {showList && (
-        <ul id={listboxId} role="listbox" className="absolute z-20 mt-1 w-full rounded-control border border-border bg-card shadow-card">
+        <ul
+          id={listboxId}
+          role="listbox"
+          className="absolute z-20 mt-1 max-h-64 w-full overflow-y-auto overscroll-contain rounded-control border border-border bg-card shadow-card"
+          onTouchStart={() => {
+            touchingList.current = true;
+          }}
+          onTouchEnd={() => {
+            touchingList.current = false;
+          }}
+          onTouchCancel={() => {
+            touchingList.current = false;
+          }}
+        >
           {options.map((opt) => (
             <li key={opt.value} role="option" aria-selected={opt.value === value}>
               <button
