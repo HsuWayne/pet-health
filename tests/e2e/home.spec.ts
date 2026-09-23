@@ -28,6 +28,6 @@ test("home shows the summary card, today's count and the backup reminder", async
 
   const backup = page.getByRole("status", { name: "備份提醒" });
   await expect(backup).toContainText("還沒有備份過");
-  await backup.getByRole("link", { name: "立即備份" }).click();
+  await backup.getByRole("link", { name: "去備份" }).click();
   await expect(page).toHaveURL(/\/more\/backup$/);
 });

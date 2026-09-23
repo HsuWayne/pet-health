@@ -3,7 +3,6 @@ import { ChevronRight, PawPrint } from "lucide-react";
 import { useMemo } from "react";
 import { Link } from "react-router";
 import { TopBar } from "@/app/TopBar";
-import { BackupStatusCard } from "@/components/BackupStatusCard";
 import { EmptyState } from "@/components/EmptyState";
 import { PetAvatar } from "@/components/PetAvatar";
 import { PetSwitcher } from "@/components/PetSwitcher";
@@ -12,17 +11,22 @@ import { Fab } from "@/components/record/Fab";
 import { QuickRecordBar } from "@/components/record/QuickRecordBar";
 import { RecordCard } from "@/components/record/RecordCard";
 import { useRecordSheet } from "@/components/record/RecordSheetProvider";
+import { TodoList } from "@/components/todo/TodoList";
 import { recordRepo } from "@/data/repos/recordRepo";
 import type { PetRecord } from "@/data/types";
 import { ALL_PETS, SPECIES_LABEL, ageText, daysSince, daysUntilAnniversary } from "@/domain/pet";
 import { dayKey, dayRangeIso } from "@/domain/time";
+import { todoWindow } from "@/domain/todo/buildTodos";
 import { useCurrentPet } from "@/hooks/usePets";
+import { useToday } from "@/hooks/useToday";
 
 export default function HomePage() {
   const { pets, selection, pet, loading, select } = useCurrentPet();
   const sheet = useRecordSheet();
   const today = new Date();
   const petQuery = selection === ALL_PETS ? null : selection;
+  const todayKey = useToday();
+  const todoDays = useMemo(() => todoWindow(todayKey), [todayKey]);
 
   const allTodayRecords = useLiveQuery(() => {
     if (!selection) return Promise.resolve([]);
@@ -97,6 +101,8 @@ export default function HomePage() {
           </section>
         )}
 
+        <TodoList days={todoDays} selection={selection} showOverdueGroup />
+
         <div className="grid grid-cols-3 gap-2">
           <StatTile value={todayRecords?.length ?? 0} unit="筆" label="今日紀錄" />
           {pet ? (
@@ -110,8 +116,6 @@ export default function HomePage() {
         </div>
 
         {pet ? <QuickRecordBar pet={pet} /> : <p className="px-1 text-sm text-muted-foreground">選擇一隻寵物即可使用快速記錄。</p>}
-
-        <BackupStatusCard hasData={pets.length > 0} />
 
         <section>
           <div className="mb-2 flex items-center justify-between px-1">

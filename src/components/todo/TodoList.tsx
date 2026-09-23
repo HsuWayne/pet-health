@@ -1,0 +1,189 @@
+import { Cake, TriangleAlert } from "lucide-react";
+import { useState } from "react";
+import { Link } from "react-router";
+import { toast } from "sonner";
+import { CategoryDot } from "@/components/CategoryDot";
+import { ConfirmDialog } from "@/components/ConfirmDialog";
+import { useRecordSheet } from "@/components/record/RecordSheetProvider";
+import { Checkbox } from "@/components/ui/checkbox";
+import { recordRepo } from "@/data/repos/recordRepo";
+import { todoRepo } from "@/data/repos/todoRepo";
+import { ALL_PETS } from "@/domain/pet";
+import { fromDayKey } from "@/domain/time";
+import type { TodoItem } from "@/domain/todo/buildTodos";
+import { useTodos } from "@/hooks/useTodos";
+import { getRecordType } from "@/record-types";
+
+interface TodoListProps {
+  days: string[];
+  selection: string;
+  /** Home: 逾期 / 今天 groups with headings and an empty state. Calendar: flat list, nothing when empty. */
+  showOverdueGroup: boolean;
+}
+
+type Toggle = (item: TodoItem, checked: boolean) => Promise<void>;
+type Open = (item: TodoItem) => Promise<void>;
+
+function shortDate(key: string): string {
+  const d = fromDayKey(key);
+  return `${d.getMonth() + 1}/${d.getDate()}`;
+}
+
+export function TodoList({ days, selection, showOverdueGroup }: TodoListProps) {
+  const { items, schedules, pets, loading } = useTodos(days, selection);
+  const sheet = useRecordSheet();
+  const [confirmItem, setConfirmItem] = useState<TodoItem | null>(null);
+  if (loading) return null;
+
+  const toggle: Toggle = async (item, checked) => {
+    const schedule = schedules.find((s) => s.id === item.scheduleId);
+    if (!schedule) return;
+    if (checked) {
+      const def = getRecordType(schedule.recordType);
+      if (!def) {
+        toast.error("這個提醒的紀錄型別不存在");
+        return;
+      }
+      try {
+        const result = await todoRepo.complete(item, schedule, def);
+        if (result === "invalid-template") toast.error("範本已失效,請編輯排程");
+      } catch (err) {
+        console.error(err);
+        toast.error("無法建立紀錄");
+      }
+      return;
+    }
+    if (!item.recordId) return;
+    const record = await recordRepo.get(item.recordId);
+    if (record && (record.photoIds.length > 0 || record.note)) {
+      setConfirmItem(item);
+      return;
+    }
+    await todoRepo.uncomplete(item);
+  };
+
+  const open: Open = async (item) => {
+    if (!item.recordId) return;
+    const record = await recordRepo.get(item.recordId);
+    if (record) sheet.openEdit(record);
+  };
+
+  const petName = (id: string | null) => pets.find((p) => p.id === id)?.name;
+  const groupByPet = selection === ALL_PETS;
+
+  if (items.length === 0) {
+    if (!showOverdueGroup) return null;
+    return (
+      <section aria-label="待辦" className="rounded-card bg-card p-4 shadow-card">
+        <p className="text-sm text-muted-foreground">今天沒有待辦。</p>
+        {schedules.length === 0 && (
+          <Link to="/more/schedules" className="mt-1 inline-flex min-h-11 items-center text-sm font-semibold text-primary-strong">
+            設定提醒
+          </Link>
+        )}
+      </section>
+    );
+  }
+
+  const overdue = items.filter((i) => i.overdue);
+  const current = items.filter((i) => !i.overdue);
+
+  return (
+    <section aria-label="待辦" className="space-y-3">
+      {showOverdueGroup && overdue.length > 0 && <Group heading="逾期" items={overdue} groupByPet={groupByPet} petName={petName} showDate onToggle={toggle} onOpen={open} />}
+      {current.length > 0 && <Group heading={showOverdueGroup ? "今天" : undefined} items={current} groupByPet={groupByPet} petName={petName} showDate={false} onToggle={toggle} onOpen={open} />}
+      <ConfirmDialog
+        open={confirmItem !== null}
+        onOpenChange={(o) => !o && setConfirmItem(null)}
+        title="取消打勾?"
+        description="這筆紀錄已有照片或備註,取消後會一併刪除。"
+        confirmLabel="確定取消"
+        destructive
+        onConfirm={async () => {
+          if (confirmItem) await todoRepo.uncomplete(confirmItem);
+        }}
+      />
+    </section>
+  );
+}
+
+interface GroupProps {
+  heading?: string;
+  items: TodoItem[];
+  groupByPet: boolean;
+  petName: (id: string | null) => string | undefined;
+  showDate: boolean;
+  onToggle: Toggle;
+  onOpen: Open;
+}
+
+function Group({ heading, items, groupByPet, petName, showDate, onToggle, onOpen }: GroupProps) {
+  // Items arrive sorted; buckets keep first-seen pet order. The backup row (petId null) has no sub-heading.
+  const buckets = new Map<string | null, TodoItem[]>();
+  for (const item of items) {
+    const key = groupByPet ? item.petId : null;
+    const list = buckets.get(key);
+    if (list) list.push(item);
+    else buckets.set(key, [item]);
+  }
+  return (
+    <div className="overflow-hidden rounded-card bg-card shadow-card">
+      {heading && <h2 className="px-4 pt-3 font-heading text-base">{heading}</h2>}
+      {[...buckets.entries()].map(([petId, list]) => (
+        <div key={petId ?? "none"}>
+          {groupByPet && petId && <h3 className="px-4 pt-2 text-xs font-semibold text-muted-foreground">{petName(petId)}</h3>}
+          <ul>
+            {list.map((item) => (
+              <Row key={item.key} item={item} showDate={showDate} onToggle={onToggle} onOpen={onOpen} />
+            ))}
+          </ul>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+function Row({ item, showDate, onToggle, onOpen }: { item: TodoItem; showDate: boolean; onToggle: Toggle; onOpen: Open }) {
+  if (item.kind === "backup") {
+    const tone = item.tone === "danger" ? "bg-destructive/10 text-destructive" : "bg-primary-soft text-primary-foreground";
+    return (
+      <li role="status" aria-label="備份提醒" className={`flex min-h-12 items-center gap-3 px-4 py-2 ${tone}`}>
+        <TriangleAlert size={20} aria-hidden="true" className="shrink-0" />
+        <span className="flex-1 text-sm">{item.title}</span>
+        <Link to="/more/backup" className="h-11 shrink-0 rounded-pill bg-card px-3 text-sm font-semibold leading-11 text-foreground shadow-card">
+          去備份
+        </Link>
+      </li>
+    );
+  }
+  if (item.kind === "anniversary") {
+    return (
+      <li className="flex min-h-12 items-center gap-3 border-b border-border px-4 last:border-b-0">
+        <Cake size={20} aria-hidden="true" className="shrink-0 text-primary" />
+        <span className="flex-1 text-sm font-semibold">{item.title}</span>
+      </li>
+    );
+  }
+  const def = item.recordType ? getRecordType(item.recordType) : undefined;
+  return (
+    <li className="flex min-h-12 items-center gap-3 border-b border-border px-4 last:border-b-0">
+      <Checkbox
+        aria-label={`${item.title} ${item.time}`}
+        checked={item.done}
+        disabled={!item.editable || !def}
+        onCheckedChange={(checked) => void onToggle(item, checked)}
+        className="size-5"
+      />
+      {def ? <CategoryDot category={def.category} /> : <span className="text-xs text-muted-foreground">未知型別</span>}
+      {item.done ? (
+        <button type="button" onClick={() => void onOpen(item)} className="min-h-11 flex-1 cursor-pointer text-left text-sm text-muted-foreground line-through">
+          {item.title}
+        </button>
+      ) : (
+        <span className="flex-1 text-sm">{item.title}</span>
+      )}
+      {showDate && <span className="text-xs font-semibold text-destructive">{shortDate(item.dayKey)}</span>}
+      <span className="text-sm text-muted-foreground">{item.time}</span>
+    </li>
+  );
+}
