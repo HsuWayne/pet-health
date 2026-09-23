@@ -1,14 +1,25 @@
-import { createBrowserRouter } from "react-router";
+import { lazy, Suspense } from "react";
+import { createBrowserRouter, Outlet } from "react-router";
 import { AppShell } from "./AppShell";
 import HomePage from "@/pages/HomePage";
 import CalendarPage from "@/pages/CalendarPage";
 import ReportPage from "@/pages/ReportPage";
 import ExpensePage from "@/pages/ExpensePage";
 import MorePage from "@/pages/MorePage";
-import PetsPage from "@/pages/more/PetsPage";
-import PetFormPage from "@/pages/more/PetFormPage";
-import QuickRecordSettingsPage from "@/pages/more/QuickRecordSettingsPage";
-import BackupPage from "@/pages/more/BackupPage";
+
+// Sub-pages of 更多 are rarely opened; keep them out of the main chunk.
+const PetsPage = lazy(() => import("@/pages/more/PetsPage"));
+const PetFormPage = lazy(() => import("@/pages/more/PetFormPage"));
+const QuickRecordSettingsPage = lazy(() => import("@/pages/more/QuickRecordSettingsPage"));
+const BackupPage = lazy(() => import("@/pages/more/BackupPage"));
+
+function LazyOutlet() {
+  return (
+    <Suspense fallback={null}>
+      <Outlet />
+    </Suspense>
+  );
+}
 
 export const router = createBrowserRouter([
   {
@@ -21,6 +32,7 @@ export const router = createBrowserRouter([
       { path: "expense", element: <ExpensePage /> },
       {
         path: "more",
+        element: <LazyOutlet />,
         children: [
           { index: true, element: <MorePage /> },
           { path: "pets", element: <PetsPage /> },
