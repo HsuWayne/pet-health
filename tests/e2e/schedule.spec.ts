@@ -1,0 +1,127 @@
+import { readFileSync } from "node:fs";
+import { expect, test, type Page } from "@playwright/test";
+
+async function createPet(page: Page, name: string, species: "狗" | "貓" = "狗") {
+  await page.goto("/more/pets/new");
+  await page.getByLabel("名字").fill(name);
+  await page.getByRole("radio", { name: species }).click();
+  await page.getByRole("button", { name: "儲存" }).click();
+  await expect(page).toHaveURL(/\/more\/pets$/);
+}
+
+function localDay(offsetDays: number): Date {
+  const d = new Date();
+  d.setDate(d.getDate() + offsetDays);
+  return d;
+}
+
+function dayInput(d: Date): string {
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+}
+
+/** Daily 08:00 medication schedule (the form's defaults) with the given title. */
+async function createSchedule(page: Page, title: string, startDate?: Date) {
+  await page.goto("/more/schedules/new");
+  await page.getByRole("radio", { name: "用藥" }).click();
+  await page.getByLabel("標題").fill(title);
+  if (startDate) await page.getByLabel("起始日").fill(dayInput(startDate));
+  await page.getByRole("button", { name: "儲存" }).click();
+  await expect(page).toHaveURL(/\/more\/schedules$/);
+}
+
+test("ticking a todo creates a record, unticking removes it", async ({ page }) => {
+  await createPet(page, "小黑");
+  await createSchedule(page, "心絲蟲藥");
+  await expect(page.getByText("用藥 · 每天 08:00")).toBeVisible();
+
+  await page.goto("/");
+  const box = page.getByRole("checkbox", { name: "心絲蟲藥 08:00" });
+  await expect(box).toBeVisible();
+  await expect(page.getByRole("heading", { name: "今天" })).toBeVisible();
+  await box.click();
+  await expect(box).toBeChecked();
+
+  // Month view lists the whole day, including a scheduled time still in the future.
+  await page.goto("/calendar");
+  await expect(page.getByRole("button", { name: /用藥.*藥物/ })).toBeVisible();
+
+  await page.goto("/");
+  await box.click();
+  await expect(box).not.toBeChecked();
+  await page.goto("/calendar");
+  await expect(page.getByRole("button", { name: /用藥.*藥物/ })).toHaveCount(0);
+});
+
+test("missed days show as overdue and can be ticked from the calendar", async ({ page }) => {
+  await createPet(page, "小黑");
+  await createSchedule(page, "心絲蟲藥", localDay(-3));
+
+  await page.goto("/");
+  await expect(page.getByRole("heading", { name: "逾期" })).toBeVisible();
+  const boxes = page.getByRole("checkbox", { name: "心絲蟲藥 08:00" });
+  await expect(boxes).toHaveCount(4);
+  await boxes.first().click();
+  // Ticking a row makes it no-longer-overdue, so TodoList moves it from the 逾期
+  // group into 今天 — its DOM position changes, so re-querying `.first()` would
+  // now hit a still-unchecked row. Assert on the checked state directly instead.
+  await expect(page.getByRole("checkbox", { name: "心絲蟲藥 08:00", checked: true })).toHaveCount(1);
+
+  await page.goto("/calendar");
+  const yesterday = localDay(-1);
+  await page.getByRole("button", { name: `${yesterday.getMonth() + 1}月${yesterday.getDate()}日`, exact: true }).click();
+  const box = page.getByRole("checkbox", { name: "心絲蟲藥 08:00" });
+  await box.click();
+  await expect(box).toBeChecked();
+  await expect(page.getByRole("button", { name: /用藥.*藥物/ })).toBeVisible();
+});
+
+test("weekly needs a weekday; the schedule can be edited and deleted", async ({ page }) => {
+  await createPet(page, "小黑");
+  await page.goto("/more/schedules/new");
+  await page.getByRole("radio", { name: "體重" }).click();
+  await page.getByRole("radio", { name: "每週" }).click();
+  await page.getByRole("button", { name: "儲存" }).click();
+  await expect(page.getByRole("alert")).toContainText("至少選一天");
+  await page.getByRole("group", { name: "星期" }).getByRole("button", { name: "週一" }).click();
+  await page.getByRole("button", { name: "儲存" }).click();
+  await expect(page).toHaveURL(/\/more\/schedules$/);
+  await expect(page.getByText("體重 · 每週一 09:00")).toBeVisible();
+
+  await page.getByRole("link", { name: /體重/ }).click();
+  await page.getByLabel("標題").fill("量體重");
+  await page.getByRole("button", { name: "儲存" }).click();
+  await expect(page.getByText("量體重")).toBeVisible();
+
+  await page.getByRole("link", { name: /量體重/ }).click();
+  await page.getByRole("button", { name: "刪除提醒" }).click();
+  await page.getByRole("button", { name: "確定刪除" }).click();
+  await expect(page.getByText("還沒有提醒")).toBeVisible();
+});
+
+test("exports an .ics file with the schedule", async ({ page }) => {
+  await createPet(page, "小黑");
+  await createSchedule(page, "心絲蟲藥");
+  const [download] = await Promise.all([page.waitForEvent("download"), page.getByRole("button", { name: "匯出行事曆" }).click()]);
+  expect(download.suggestedFilename()).toMatch(/^pet-health-\d{4}-\d{2}-\d{2}\.ics$/);
+  const text = readFileSync((await download.path())!, "utf8");
+  expect(text).toContain("BEGIN:VCALENDAR");
+  expect(text).toContain("RRULE:FREQ=DAILY");
+  expect(text).toContain("SUMMARY:小黑:心絲蟲藥");
+  expect(text).toContain("@pet-health");
+});
+
+test("all-pets mode groups todos by pet", async ({ page }) => {
+  await createPet(page, "小黑");
+  await createPet(page, "咪咪", "貓");
+  await page.goto("/more/schedules/new");
+  await page.getByRole("radio", { name: "咪咪" }).click();
+  await page.getByRole("radio", { name: "清貓砂" }).click();
+  await page.getByRole("button", { name: "儲存" }).click();
+  await expect(page).toHaveURL(/\/more\/schedules$/);
+
+  await page.goto("/");
+  await page.getByRole("button", { name: "全部" }).click();
+  const todos = page.getByRole("region", { name: "待辦" });
+  await expect(todos.getByRole("heading", { level: 3, name: "咪咪" })).toBeVisible();
+  await expect(todos.getByRole("checkbox", { name: "清貓砂 08:00" })).toBeVisible();
+});
