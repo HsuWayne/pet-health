@@ -18,8 +18,12 @@ test("quick record bar records with defaults and follows the settings page", asy
   await expect(page.getByRole("button", { name: /飲水.*100 ml/ })).toBeVisible();
 
   await page.goto("/more/quick-record");
-  await page.getByRole("checkbox", { name: "飲水" }).click();
-  await page.getByRole("checkbox", { name: "體重" }).click();
+  const water = page.getByRole("checkbox", { name: "飲水" });
+  const weight = page.getByRole("checkbox", { name: "體重" });
+  await water.click();
+  await expect(water).not.toBeChecked();
+  await weight.click();
+  await expect(weight).toBeChecked();
 
   await page.goto("/");
   await expect(bar.getByRole("button", { name: "飲水" })).toHaveCount(0);
