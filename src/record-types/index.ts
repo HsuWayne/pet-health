@@ -14,7 +14,7 @@ import { vetVisitType } from "./vetVisit";
 import { noteType } from "./note";
 
 export { getRecordType, listRecordTypes, payloadSchemasByCode } from "./registry";
-export type { Category, RecordFormProps, RecordFormValues, RecordTypeDef } from "./types";
+export type { Category, RecordForm, RecordFormProps, RecordFormValues, RecordTypeDef } from "./types";
 export { CATEGORY_CLASS, CATEGORY_LABEL } from "./types";
 
 // Registration order == display order in pickers and settings.

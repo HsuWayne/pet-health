@@ -11,6 +11,7 @@ import MorePage from "@/pages/MorePage";
 const PetsPage = lazy(() => import("@/pages/more/PetsPage"));
 const PetFormPage = lazy(() => import("@/pages/more/PetFormPage"));
 const QuickRecordSettingsPage = lazy(() => import("@/pages/more/QuickRecordSettingsPage"));
+const ScheduleFormPage = lazy(() => import("@/pages/more/ScheduleFormPage"));
 const BackupPage = lazy(() => import("@/pages/more/BackupPage"));
 
 function LazyOutlet() {
@@ -39,6 +40,8 @@ export const router = createBrowserRouter([
           { path: "pets/new", element: <PetFormPage /> },
           { path: "pets/:petId", element: <PetFormPage /> },
           { path: "quick-record", element: <QuickRecordSettingsPage /> },
+          { path: "schedules/new", element: <ScheduleFormPage /> },
+          { path: "schedules/:scheduleId", element: <ScheduleFormPage /> },
           { path: "backup", element: <BackupPage /> },
         ],
       },
