@@ -3,6 +3,7 @@ import { PhotoThumb } from "@/components/PhotoThumb";
 import type { PetRecord } from "@/data/types";
 import { timeLabel } from "@/domain/time";
 import { CATEGORY_CLASS, getRecordType } from "@/record-types";
+import { summaryText } from "./recordSummary";
 
 interface RecordCardProps {
   record: PetRecord;
@@ -16,7 +17,7 @@ export function RecordCard({ record, petName, onClick }: RecordCardProps) {
   const Icon = def?.icon ?? CircleAlert;
   const cls = def ? CATEGORY_CLASS[def.category] : { soft: "bg-muted", text: "text-muted-foreground", dot: "bg-muted-foreground" };
   const label = def?.label ?? "未知型別";
-  const summary = def ? def.summary(record) : record.type;
+  const summary = summaryText(def, record);
   const showNote = record.note && !def?.noteRequired;
 
   return (
