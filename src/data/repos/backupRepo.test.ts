@@ -4,10 +4,11 @@ import { backupRepo } from "@/data/repos/backupRepo";
 import { petRepo } from "@/data/repos/petRepo";
 import { photoRepo } from "@/data/repos/photoRepo";
 import { recordRepo } from "@/data/repos/recordRepo";
+import { scheduleRepo } from "@/data/repos/scheduleRepo";
 import { settingsRepo } from "@/data/repos/settingsRepo";
 
 async function clearAll() {
-  await Promise.all([db.pets.clear(), db.records.clear(), db.photos.clear(), db.settings.clear()]);
+  await Promise.all([db.pets.clear(), db.records.clear(), db.photos.clear(), db.settings.clear(), db.schedules.clear()]);
 }
 
 describe("backupRepo", () => {
@@ -37,6 +38,7 @@ describe("backupRepo", () => {
         records: [{ id: "r1", petId: "p1", type: "water", occurredAt: now, photoIds: ["ph1"], payload: { amountMl: 5 }, source: "import", createdAt: now, updatedAt: now }],
         photos: [{ id: "ph1", width: 2, height: 2, byteSize: 2, createdAt: now }],
         settings: [{ key: "currentPetId", value: "p1" }],
+        schedules: [],
       },
       new Map([["ph1", new Uint8Array([1, 2])]]),
     );
@@ -54,11 +56,21 @@ describe("backupRepo", () => {
     const dup = { id: "same", petId: "p1", type: "water", occurredAt: now, photoIds: [], payload: {}, source: "import" as const, createdAt: now, updatedAt: now };
     await expect(
       backupRepo.replaceAll(
-        { pets: [{ id: "p1", name: "NEW", species: "dog", sex: "male", chipHistory: [], anniversaries: [], createdAt: now, updatedAt: now }], records: [dup, dup], photos: [], settings: [] },
+        { pets: [{ id: "p1", name: "NEW", species: "dog", sex: "male", chipHistory: [], anniversaries: [], createdAt: now, updatedAt: now }], records: [dup, dup], photos: [], settings: [], schedules: [] },
         new Map(),
       ),
     ).rejects.toThrow();
     expect((await db.pets.toArray()).map((p) => p.id)).toEqual([old.id]);
     expect(await db.records.count()).toBe(0);
+  });
+
+  it("exports and restores schedules", async () => {
+    const pet = await petRepo.create({ name: "A", species: "dog", sex: "unknown", chipHistory: [], anniversaries: [] });
+    const s = await scheduleRepo.add({ petId: pet.id, recordType: "medication", title: "藥", rule: { kind: "daily", times: ["08:00"] }, alertMinutesBefore: 0, active: true, startDate: "2026-09-01" });
+    const { data, photos } = await backupRepo.exportAll();
+    expect(data.schedules.map((x) => x.id)).toEqual([s.id]);
+
+    await backupRepo.replaceAll({ ...data, schedules: [{ ...data.schedules[0], title: "改" }] }, photos);
+    expect((await scheduleRepo.get(s.id))?.title).toBe("改");
   });
 });

@@ -63,6 +63,7 @@ export function unpackBackup(bytes: Uint8Array, payloadSchemas: Record<string, Z
     ["pets", data.data.pets],
     ["records", data.data.records],
     ["photos", data.data.photos],
+    ["schedules", data.data.schedules],
   ] as const) {
     for (const id of duplicateIds(rows)) errors.push(`${table}: id ${id} 重複`);
   }
@@ -77,6 +78,9 @@ export function unpackBackup(bytes: Uint8Array, payloadSchemas: Record<string, Z
       const parsed = schema.safeParse(r.payload);
       if (!parsed.success) errors.push(...issues(`records[${i}] (${r.type}) payload`, parsed.error));
     }
+  });
+  data.data.schedules.forEach((s, i) => {
+    if (!petIds.has(s.petId)) errors.push(`schedules[${i}] (${s.title}): 找不到寵物 ${s.petId}`);
   });
 
   const photos = new Map<string, Uint8Array>();

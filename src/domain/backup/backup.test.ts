@@ -16,6 +16,7 @@ const data: BackupData = {
   ],
   photos: [{ id: "ph1", width: 10, height: 10, byteSize: 3, createdAt: now }],
   settings: [{ key: "currentPetId", value: "p1" }],
+  schedules: [],
 };
 const photos = new Map([["ph1", new Uint8Array([1, 2, 3])]]);
 const schemas = { water: z.object({ amountMl: z.int().min(1) }) };
@@ -30,7 +31,7 @@ describe("backup pack/unpack", () => {
     const files = unzipSync(zip);
     expect(Object.keys(files).sort()).toEqual(["data.json", "manifest.json", "photos/ph1.jpg"]);
     const manifest = JSON.parse(strFromU8(files["manifest.json"]));
-    expect(manifest).toEqual({ app: "pet-health", schemaVersion: 2, exportedAt: now, counts: { pets: 1, records: 2, photos: 1 } });
+    expect(manifest).toEqual({ app: "pet-health", schemaVersion: 2, exportedAt: now, counts: { pets: 1, records: 2, photos: 1, schedules: 0 } });
 
     const result = unpackBackup(zip, schemas, 2);
     expect(result.ok).toBe(true);
@@ -130,5 +131,47 @@ describe("backup pack/unpack", () => {
     const result = unpackBackup(packBackup(hostile, photos, now, 2), schemas, 2);
     expect(result.ok).toBe(true);
     if (result.ok) expect(result.bundle.data.records[0].type).toBe("constructor");
+  });
+
+  it("accepts a v3 backup without schedules and round-trips a v4 one", () => {
+    const v3 = { pets: data.pets, records: data.records, photos: data.photos, settings: data.settings };
+    const zipV3 = zipSync({
+      "manifest.json": strToU8(JSON.stringify({ app: "pet-health", schemaVersion: 3, exportedAt: now, counts: { pets: 1, records: 2, photos: 1 } })),
+      "data.json": strToU8(JSON.stringify(v3)),
+      "photos/ph1.jpg": [new Uint8Array([1, 2, 3]), { level: 0 }],
+    });
+    const old = unpackBackup(zipV3, schemas, 4);
+    expect(old.ok).toBe(true);
+    if (old.ok) expect(old.bundle.data.schedules).toEqual([]);
+
+    const schedule = {
+      id: "s1", petId: "p1", recordType: "medication", title: "藥", rule: { kind: "weekly" as const, weekdays: [1, 4], time: "20:00" },
+      alertMinutesBefore: 10, payloadTemplate: { name: "x" }, active: true, startDate: "2026-09-01", endDate: "2026-12-31", createdAt: now, updatedAt: now,
+    };
+    const v4: BackupData = { ...data, schedules: [schedule] };
+    const result = unpackBackup(packBackup(v4, photos, now, 4), schemas, 4);
+    expect(result.ok).toBe(true);
+    if (result.ok) {
+      expect(result.bundle.data.schedules).toEqual([schedule]);
+      expect(result.bundle.manifest.counts.schedules).toBe(1);
+    }
+  });
+
+  it("rejects a schedule with a bad rule or an unknown pet", () => {
+    const bad: BackupData = {
+      ...data,
+      schedules: [
+        { id: "s1", petId: "nope", recordType: "medication", title: "藥", rule: { kind: "daily", times: ["8:00"] }, alertMinutesBefore: 0, active: true, startDate: "2026-09-01", createdAt: now, updatedAt: now },
+      ],
+    };
+    const result = unpackBackup(packBackup(bad, photos, now, 4), schemas, 4);
+    expect(result.ok).toBe(false);
+    if (!result.ok) {
+      expect(result.errors.join("\n")).toContain("data.schedules[0].rule");
+    }
+    const unknownPet: BackupData = { ...bad, schedules: [{ ...bad.schedules[0], rule: { kind: "daily", times: ["08:00"] } }] };
+    const r2 = unpackBackup(packBackup(unknownPet, photos, now, 4), schemas, 4);
+    expect(r2.ok).toBe(false);
+    if (!r2.ok) expect(r2.errors).toContain("schedules[0] (藥): 找不到寵物 nope");
   });
 });

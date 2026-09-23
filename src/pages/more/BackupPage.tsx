@@ -124,7 +124,7 @@ export default function BackupPage() {
               <p className="text-sm">
                 匯出於 {dateTime(bundle.manifest.exportedAt)}
                 <br />
-                {bundle.manifest.counts.pets} 隻寵物 · {bundle.manifest.counts.records} 筆紀錄 · {bundle.manifest.counts.photos} 張照片
+                {bundle.manifest.counts.pets} 隻寵物 · {bundle.manifest.counts.records} 筆紀錄 · {bundle.manifest.counts.photos} 張照片 · {bundle.manifest.counts.schedules ?? 0} 個提醒
               </p>
               <Button variant="destructive" className="h-12 w-full rounded-pill text-base font-semibold" disabled={restoring} onClick={() => setConfirm(true)}>
                 還原

@@ -55,11 +55,38 @@ export const photoMetaSchema = z.object({
 
 export const settingSchema = z.object({ key: z.string().min(1), value: z.unknown() });
 
+const time = z.string().regex(/^\d{2}:\d{2}$/);
+const weekday = z.int().min(0).max(6);
+
+export const scheduleRuleSchema = z.discriminatedUnion("kind", [
+  z.object({ kind: z.literal("daily"), times: z.array(time).min(1).max(6) }),
+  z.object({ kind: z.literal("weekly"), weekdays: z.array(weekday).min(1).max(7), time }),
+  z.object({ kind: z.literal("monthly"), dayOfMonth: z.int().min(1).max(31), time }),
+  z.object({ kind: z.literal("interval"), everyDays: z.int().min(1).max(365), time }),
+  z.object({ kind: z.literal("once"), date: day, time }),
+]);
+
+export const scheduleSchema = z.object({
+  id: z.string().min(1),
+  petId: z.string().min(1),
+  recordType: z.string().min(1),
+  title: z.string().min(1),
+  rule: scheduleRuleSchema,
+  alertMinutesBefore: z.int().min(0),
+  payloadTemplate: z.record(z.string(), z.unknown()).optional(),
+  active: z.boolean(),
+  startDate: day,
+  endDate: day.optional(),
+  createdAt: iso,
+  updatedAt: iso,
+  deletedAt: iso.optional(),
+});
+
 export const manifestSchema = z.object({
   app: z.literal("pet-health"),
   schemaVersion: z.int().min(1),
   exportedAt: iso,
-  counts: z.object({ pets: z.int().min(0), records: z.int().min(0), photos: z.int().min(0) }),
+  counts: z.object({ pets: z.int().min(0), records: z.int().min(0), photos: z.int().min(0), schedules: z.int().min(0).optional() }),
 });
 
 export const backupDataSchema = z.object({
@@ -67,6 +94,7 @@ export const backupDataSchema = z.object({
   records: z.array(recordSchema),
   photos: z.array(photoMetaSchema),
   settings: z.array(settingSchema),
+  schedules: z.array(scheduleSchema).default([]),
 });
 
 export type BackupData = z.infer<typeof backupDataSchema>;

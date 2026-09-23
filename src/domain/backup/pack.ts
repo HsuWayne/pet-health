@@ -12,7 +12,7 @@ export function packBackup(data: BackupData, photos: Map<string, Uint8Array>, ex
     app: "pet-health",
     schemaVersion,
     exportedAt,
-    counts: { pets: data.pets.length, records: data.records.length, photos: photos.size },
+    counts: { pets: data.pets.length, records: data.records.length, photos: photos.size, schedules: data.schedules.length },
   };
   const files: Zippable = {
     "manifest.json": strToU8(JSON.stringify(manifest)),
