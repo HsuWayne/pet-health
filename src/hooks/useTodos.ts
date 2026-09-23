@@ -5,9 +5,9 @@ import { scheduleRepo } from "@/data/repos/scheduleRepo";
 import { SETTING_KEYS, settingsRepo } from "@/data/repos/settingsRepo";
 import type { Pet, Schedule } from "@/data/types";
 import { ALL_PETS } from "@/domain/pet";
-import { dayKey } from "@/domain/time";
 import { type TodoItem, buildTodos, expectedKeys } from "@/domain/todo/buildTodos";
 import { usePets } from "@/hooks/usePets";
+import { useToday } from "@/hooks/useToday";
 
 export interface Todos {
   items: TodoItem[];
@@ -31,12 +31,12 @@ export function useTodos(days: string[], selection: string): Todos {
   const keysKey = useMemo(() => (schedules ? expectedKeys(schedules, daysKey.split(",")).join("|") : ""), [schedules, daysKey]);
   const records = useLiveQuery(() => recordRepo.listByOccurrenceKeys(keysKey ? keysKey.split("|") : []), [keysKey]);
   const lastBackupAt = useLiveQuery(() => settingsRepo.get<string | null>(SETTING_KEYS.lastBackupAt, null), []);
-  const today = dayKey(new Date());
+  const today = useToday();
   const scopedPets = useMemo(() => (pets ?? []).filter((p) => petQuery === null || p.id === petQuery), [pets, petQuery]);
   const loading = pets === undefined || schedules === undefined || records === undefined || lastBackupAt === undefined;
   const items = useMemo(() => {
-    if (!schedules || !records || lastBackupAt === undefined) return [];
+    if (!pets || !schedules || !records || lastBackupAt === undefined) return [];
     return buildTodos({ schedules, pets: scopedPets, records, days: daysKey.split(","), today, lastBackupAt });
-  }, [schedules, scopedPets, records, daysKey, today, lastBackupAt]);
+  }, [pets, schedules, scopedPets, records, daysKey, today, lastBackupAt]);
   return { items, schedules: schedules ?? [], pets: scopedPets, loading };
 }

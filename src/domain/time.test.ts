@@ -1,5 +1,16 @@
 import { describe, expect, it } from "vitest";
-import { dayKey, dayRangeIso, durationText, fromDayKey, fromLocalInputValue, isSameLocalDay, nowIso, timeLabel, toLocalInputValue } from "@/domain/time";
+import {
+  dayKey,
+  dayRangeIso,
+  durationText,
+  fromDayKey,
+  fromLocalInputValue,
+  isSameLocalDay,
+  msUntilNextMidnight,
+  nowIso,
+  timeLabel,
+  toLocalInputValue,
+} from "@/domain/time";
 
 describe("time", () => {
   it("nowIso returns ISO 8601 with Z", () => {
@@ -50,5 +61,11 @@ describe("time", () => {
 
   it("timeLabel gives local HH:mm", () => {
     expect(timeLabel(new Date(2026, 8, 17, 8, 5).toISOString())).toBe("08:05");
+  });
+
+  it("msUntilNextMidnight counts down to local midnight, floored at 1s", () => {
+    expect(msUntilNextMidnight(new Date(2026, 8, 23, 23, 59, 30))).toBe(30_000);
+    expect(msUntilNextMidnight(new Date(2026, 8, 23, 0, 0, 0))).toBe(86_400_000);
+    expect(msUntilNextMidnight(new Date(2026, 8, 23, 23, 59, 59, 900))).toBe(1000);
   });
 });
