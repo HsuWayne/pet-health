@@ -90,8 +90,14 @@ export function TodoList({ days, selection, showOverdueGroup }: TodoListProps) {
 
   return (
     <section aria-label="待辦" className="space-y-3">
-      {showOverdueGroup && overdue.length > 0 && <Group heading="逾期" items={overdue} groupByPet={groupByPet} petName={petName} showDate onToggle={toggle} onOpen={open} />}
-      {current.length > 0 && <Group heading={showOverdueGroup ? "今天" : undefined} items={current} groupByPet={groupByPet} petName={petName} showDate={false} onToggle={toggle} onOpen={open} />}
+      {showOverdueGroup ? (
+        <>
+          {overdue.length > 0 && <Group heading="逾期" items={overdue} groupByPet={groupByPet} petName={petName} showDate onToggle={toggle} onOpen={open} />}
+          {current.length > 0 && <Group heading="今天" items={current} groupByPet={groupByPet} petName={petName} showDate={false} onToggle={toggle} onOpen={open} />}
+        </>
+      ) : (
+        <Group items={items} groupByPet={groupByPet} petName={petName} showDate={false} onToggle={toggle} onOpen={open} />
+      )}
       <ConfirmDialog
         open={confirmItem !== null}
         onOpenChange={(o) => !o && setConfirmItem(null)}
