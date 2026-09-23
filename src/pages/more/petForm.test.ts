@@ -53,12 +53,15 @@ describe("pet form mapping", () => {
     expect(Object.hasOwn(input, "breed")).toBe(false);
 
     const patch = toPetPatch(values, undefined);
-    for (const key of ["photoId", "birthday", "homecomingDate", "breed", "chip", "mother"] as const) {
+    for (const key of ["photoId", "photoFocus", "birthday", "homecomingDate", "breed", "chip", "mother"] as const) {
       expect(Object.hasOwn(patch, key)).toBe(true);
       expect(patch[key]).toBeUndefined();
     }
     expect(patch.name).toBe("小黑");
     expect(patch.neutered).toBe(false);
+    // A focus is only kept when a photo is kept.
+    expect(toPetPatch(values, undefined, { x: 0.2, y: 0.3, scale: 2 }).photoFocus).toBeUndefined();
+    expect(toPetPatch(values, "photo-1", { x: 0.2, y: 0.3, scale: 2 }).photoFocus).toEqual({ x: 0.2, y: 0.3, scale: 2 });
   });
 
   it("schema rejects an empty name and a bad date", () => {
