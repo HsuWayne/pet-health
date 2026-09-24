@@ -6,6 +6,15 @@
   "assets": {
     "directory": "./dist",
     "binding": "ASSETS",
-    "not_found_handling": "single-page-application"
+    "not_found_handling": "single-page-application",
+    // API and feed routes must reach the Worker even when a static file could match.
+    "run_worker_first": ["/api/*", "/ics", "/ics/*"]
+  },
+  "d1_databases": [
+    { "binding": "DB", "database_name": "pet-health", "database_id": "00000000-0000-0000-0000-000000000000", "migrations_dir": "worker/migrations" }
+  ],
+  "vars": {
+    "APP_ORIGIN": "https://pet-health.pet-health.workers.dev",
+    "GOOGLE_CLIENT_ID": "REPLACE_WITH_GOOGLE_CLIENT_ID"
   }
 }
