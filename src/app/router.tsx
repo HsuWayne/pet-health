@@ -14,6 +14,7 @@ const QuickRecordSettingsPage = lazy(() => import("@/pages/more/QuickRecordSetti
 const SchedulesPage = lazy(() => import("@/pages/more/SchedulesPage"));
 const ScheduleFormPage = lazy(() => import("@/pages/more/ScheduleFormPage"));
 const BackupPage = lazy(() => import("@/pages/more/BackupPage"));
+const AccountPage = lazy(() => import("@/pages/more/AccountPage"));
 
 function LazyOutlet() {
   return (
@@ -45,6 +46,7 @@ export const router = createBrowserRouter([
           { path: "schedules/new", element: <ScheduleFormPage /> },
           { path: "schedules/:scheduleId", element: <ScheduleFormPage /> },
           { path: "backup", element: <BackupPage /> },
+          { path: "account", element: <AccountPage /> },
         ],
       },
     ],

@@ -1,4 +1,4 @@
-import { BellRing, ChevronRight, Database, PawPrint, SlidersHorizontal, type LucideIcon } from "lucide-react";
+import { BellRing, ChevronRight, Database, PawPrint, SlidersHorizontal, UserRound, type LucideIcon } from "lucide-react";
 import { Link } from "react-router";
 import { TopBar } from "@/app/TopBar";
 
@@ -10,6 +10,7 @@ interface Row {
 }
 
 const ROWS: Row[] = [
+  { to: "/more/account", label: "帳號與同步", icon: UserRound, hint: "登入後與家人共用資料" },
   { to: "/more/pets", label: "寵物", icon: PawPrint, hint: "新增、編輯、封存" },
   { to: "/more/schedules", label: "提醒設定", icon: BellRing, hint: "排程、待辦、匯出行事曆" },
   { to: "/more/quick-record", label: "快速記錄設定", icon: SlidersHorizontal, hint: "快速記錄列顯示哪些型別" },
