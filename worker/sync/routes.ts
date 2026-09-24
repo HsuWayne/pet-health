@@ -1,6 +1,6 @@
 import { Hono } from "hono";
 import { z } from "zod";
-import { PUSH_LIMIT, SYNC_TABLES, type PushAccepted, type PushDeduped, type PushResponse, type ServerRow, type SyncRow, type SyncTable } from "../../src/domain/sync/types";
+import { PULL_LIMIT, PUSH_LIMIT, SYNC_TABLES, type PullResponse, type PushAccepted, type PushDeduped, type PushResponse, type ServerRow, type SyncRow, type SyncTable } from "../../src/domain/sync/types";
 import { requireHousehold, requireSession } from "../auth/session";
 import type { AppEnv } from "../env";
 import { chunkIn, placeholders } from "../lib/d1";
@@ -126,5 +126,25 @@ syncRoutes.post("/push", async (c) => {
   }
 
   const response: PushResponse = { accepted, replaced, deduped };
+  return c.json(response);
+});
+
+function intParam(raw: string | undefined, fallback: number, min: number, max: number): number | null {
+  if (raw === undefined) return fallback;
+  if (!/^\d+$/.test(raw)) return null;
+  const n = Number(raw);
+  return n < min || n > max ? null : n;
+}
+
+syncRoutes.get("/pull", async (c) => {
+  const since = intParam(c.req.query("since"), 0, 0, Number.MAX_SAFE_INTEGER);
+  const limit = intParam(c.req.query("limit"), PULL_LIMIT, 1, PULL_LIMIT);
+  if (since === null || limit === null) return c.json({ error: "bad_request", message: "since/limit" }, 400);
+  const hid = c.get("user").householdId!;
+  const { results } = await c.env.DB.prepare(`SELECT ${SELECT_COLS} FROM sync_rows WHERE household_id = ? AND rev > ? ORDER BY rev LIMIT ?`)
+    .bind(hid, since, limit)
+    .all<StoredRow>();
+  const rows = results.map(toServerRow);
+  const response: PullResponse = { rows, nextCursor: rows.length ? rows[rows.length - 1].rev : since, done: rows.length < limit };
   return c.json(response);
 });
