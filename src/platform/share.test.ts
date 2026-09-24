@@ -19,6 +19,15 @@ describe("shareOrDownload", () => {
     expect(await shareOrDownload(file)).toBe("cancelled");
   });
 
+  it("falls back to a download link when share exists but refuses (desktop Chrome NotAllowedError)", async () => {
+    vi.stubGlobal("navigator", { share: async () => { throw new DOMException("no gesture", "NotAllowedError"); }, canShare: () => true });
+    const click = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => undefined);
+    Object.assign(URL, { createObjectURL: () => "blob:x", revokeObjectURL: () => undefined });
+    expect(await shareOrDownload(file)).toBe("downloaded");
+    expect(click).toHaveBeenCalledTimes(1);
+    click.mockRestore();
+  });
+
   it("falls back to a download link without share support", async () => {
     vi.stubGlobal("navigator", {});
     const click = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => undefined);

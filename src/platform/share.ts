@@ -4,7 +4,8 @@ export function canShareFiles(): boolean {
 
 /**
  * iOS: Web Share sheet ("Save to Files" -> iCloud Drive).
- * Desktop browsers without file sharing (dev / e2e only): fall back to a download link.
+ * Desktop browsers without file sharing (dev / e2e only), or whose share() refuses
+ * (desktop Chrome throws NotAllowedError): fall back to a download link.
  */
 export async function shareOrDownload(file: File): Promise<"shared" | "downloaded" | "cancelled"> {
   if (canShareFiles() && navigator.canShare({ files: [file] })) {
@@ -13,7 +14,7 @@ export async function shareOrDownload(file: File): Promise<"shared" | "downloade
       return "shared";
     } catch (err) {
       if (err instanceof DOMException && err.name === "AbortError") return "cancelled";
-      throw err;
+      // Any other failure means the share sheet is not usable here; the file is still worth saving.
     }
   }
   const url = URL.createObjectURL(file);
