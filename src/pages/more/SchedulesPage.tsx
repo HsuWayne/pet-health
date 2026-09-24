@@ -13,6 +13,7 @@ import type { Schedule } from "@/data/types";
 import { buildIcs, icsFileName } from "@/domain/ics/buildIcs";
 import { ruleText } from "@/domain/schedule/ruleText";
 import { useCurrentPet } from "@/hooks/usePets";
+import { navigateIcsDataUrl, openIcsBlobUrl, openIcsDataUrl, openWebcalSubscription } from "@/platform/calendarOpen";
 import { shareOrDownload } from "@/platform/share";
 import { getRecordType } from "@/record-types";
 
@@ -55,6 +56,8 @@ export default function SchedulesPage() {
   const scopePets = effectiveScope === "all" ? pets : pets.filter((p) => p.id === pet?.id);
   const exportable = schedules.filter((s) => s.active && scopePets.some((p) => p.id === s.petId));
   const visible = schedules.filter((s) => pets.some((p) => p.id === s.petId));
+
+  const icsText = () => buildIcs({ schedules: exportable, pets: scopePets, now: new Date() });
 
   async function exportIcs() {
     setExporting(true);
@@ -101,6 +104,26 @@ export default function SchedulesPage() {
             <Button className="h-12 w-full rounded-pill text-base font-semibold" disabled={exporting || exportable.length === 0} onClick={exportIcs}>
               {exporting ? <LoaderCircle size={18} className="animate-spin" aria-hidden="true" /> : <CalendarPlus size={18} aria-hidden="true" />}
               匯出行事曆
+            </Button>
+          </section>
+        )}
+
+        {/* SPIKE: which hand-off opens iOS Calendar from a home-screen web app? Remove after the test. */}
+        {exportable.length > 0 && (
+          <section className="space-y-2 rounded-card border border-border bg-card p-4 shadow-card">
+            <h2 className="font-heading text-base">實驗:直接開啟行事曆</h2>
+            <p className="text-xs text-muted-foreground">每個按鈕各試一次,記下哪個跳出行事曆。</p>
+            <Button variant="outline" className="h-11 w-full rounded-pill" onClick={() => { if (!openIcsDataUrl(icsText())) toast.error("A1:視窗被擋"); }}>
+              A1 新視窗 data URL
+            </Button>
+            <Button variant="outline" className="h-11 w-full rounded-pill" onClick={() => { if (!openIcsBlobUrl(icsText())) toast.error("A2:視窗被擋"); }}>
+              A2 新視窗 blob URL
+            </Button>
+            <Button variant="outline" className="h-11 w-full rounded-pill" onClick={() => navigateIcsDataUrl(icsText())}>
+              A3 本頁跳轉 data URL
+            </Button>
+            <Button variant="outline" className="h-11 w-full rounded-pill" onClick={() => openWebcalSubscription(icsText())}>
+              B webcal 訂閱
             </Button>
           </section>
         )}
