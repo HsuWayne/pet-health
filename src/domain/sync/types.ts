@@ -45,3 +45,48 @@ export interface InviteInfo {
   householdName?: string;
   status: InviteStatus;
 }
+
+export const SYNC_TABLES = ["pets", "records", "schedules"] as const;
+export type SyncTable = (typeof SYNC_TABLES)[number];
+
+/** One client row in transit; `data` is the whole row minus the client-only `dirty` and `rev`. */
+export interface SyncRow {
+  table: SyncTable;
+  id: string;
+  updatedAt: string;
+  deletedAt?: string;
+  data: Record<string, unknown>;
+}
+
+export type ServerRow = SyncRow & { rev: number };
+
+export interface PushRequest {
+  rows: SyncRow[];
+}
+
+export interface PushAccepted {
+  table: SyncTable;
+  id: string;
+  rev: number;
+}
+
+export interface PushDeduped {
+  table: SyncTable;
+  localId: string;
+  serverId: string;
+}
+
+export interface PushResponse {
+  accepted: PushAccepted[];
+  replaced: ServerRow[];
+  deduped: PushDeduped[];
+}
+
+export interface PullResponse {
+  rows: ServerRow[];
+  nextCursor: number;
+  done: boolean;
+}
+
+export const PUSH_LIMIT = 500;
+export const PULL_LIMIT = 500;

@@ -5,6 +5,7 @@ import { clearSessionCookie, deleteSession, loadAccount, requireSession } from "
 import type { AppEnv } from "./env";
 import { invitePublicRoutes } from "./households/invites";
 import { householdRoutes } from "./households/routes";
+import { syncRoutes } from "./sync/routes";
 
 export type App = Hono<AppEnv>;
 
@@ -25,6 +26,7 @@ export function createApp(): App {
   app.get("/api/me", requireSession, async (c) => c.json(await loadAccount(c.env.DB, c.get("user"))));
   app.route("/api/households", householdRoutes);
   app.route("/api/invites", invitePublicRoutes);
+  app.route("/api/sync", syncRoutes);
   app.get("/api/auth/google/start", googleStart);
   app.get("/api/auth/google/callback", googleCallback);
   app.post("/api/auth/logout", requireSession, async (c) => {
