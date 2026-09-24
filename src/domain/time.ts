@@ -61,6 +61,11 @@ export function timeLabel(iso: string): string {
   return `${pad2(d.getHours())}:${pad2(d.getMinutes())}`;
 }
 
+/** Local wall-clock "HH:mm" of a Date, the shape schedule times use. */
+export function timeKey(d: Date): string {
+  return `${pad2(d.getHours())}:${pad2(d.getMinutes())}`;
+}
+
 /** Milliseconds from `now` to the next local midnight (at least 1 s so a timer never fires in a tight loop). */
 export function msUntilNextMidnight(now: Date): number {
   const next = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1);

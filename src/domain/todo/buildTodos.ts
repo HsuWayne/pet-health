@@ -2,7 +2,7 @@ import { differenceInYears } from "date-fns";
 import type { Pet, PetRecord, Schedule } from "@/data/types";
 import { backupStatus } from "@/domain/backupStatus";
 import { occurrenceKey, occurrencesOn } from "@/domain/schedule/occurrences";
-import { dayKey, fromDayKey } from "@/domain/time";
+import { dayKey, fromDayKey, timeKey } from "@/domain/time";
 
 export const TODO_WINDOW_DAYS = 7;
 
@@ -121,4 +121,31 @@ export function buildTodos(input: BuildTodosInput): TodoItem[] {
       (a.time ?? "").localeCompare(b.time ?? "") ||
       (petIndex.get(a.petId ?? "") ?? -1) - (petIndex.get(b.petId ?? "") ?? -1),
   );
+}
+
+/** "YYYY-MM-DD HH:mm" of a schedule row: sorts as text in time order. */
+function dueKey(item: TodoItem): string {
+  return `${item.dayKey} ${item.time ?? "00:00"}`;
+}
+
+/** Unticked schedule rows whose time has come (a past day, or today up to `now`): what the icon badge shows. */
+export function dueScheduleCount(items: TodoItem[], now: Date): number {
+  const nowKey = `${dayKey(now)} ${timeKey(now)}`;
+  return items.filter((i) => i.kind === "schedule" && !i.done && dueKey(i) <= nowKey).length;
+}
+
+/** The next moment an unticked schedule row comes due after `now`, or null: the badge re-counts then. */
+export function nextDueAt(items: TodoItem[], now: Date): Date | null {
+  const nowKey = `${dayKey(now)} ${timeKey(now)}`;
+  let next: string | null = null;
+  for (const i of items) {
+    if (i.kind !== "schedule" || i.done) continue;
+    const key = dueKey(i);
+    if (key > nowKey && (next === null || key < next)) next = key;
+  }
+  if (next === null) return null;
+  const [day, time] = next.split(" ");
+  const d = fromDayKey(day);
+  const [h, m] = time.split(":").map(Number);
+  return new Date(d.getFullYear(), d.getMonth(), d.getDate(), h, m);
 }

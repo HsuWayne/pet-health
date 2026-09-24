@@ -15,7 +15,7 @@
 - 待辦清單元件 `TodoList`,首頁(今天 + 逾期)與日曆頁(選取日)共用;打勾建紀錄、取消打勾刪紀錄。
 - 生日、到家日、自訂紀念日以資訊列出現在當天待辦。
 - 備份提醒以「去備份」列出現在待辦(30 天沒備份時)。
-- App icon 角標顯示未完成數(含逾期)。
+- App icon 角標顯示時間已到且未完成數(含逾期)。
 - ICS 匯出(目前寵物或全部),經 Web Share。
 - 備份格式加入 schedules,舊版備份仍可還原。
 - M1 延後的 prep 項目(第 9 節)作為計畫的第一批任務。
@@ -151,7 +151,7 @@ buildIcs(input: { schedules: Schedule[]; pets: Pet[]; now: Date }): string
 ```
 
 - 檔頭:`BEGIN:VCALENDAR`、`VERSION:2.0`、`PRODID:-//pet-health//zh-TW`、`CALSCALE:GREGORIAN`。
-- 每個 VEVENT:`UID`、`DTSTAMP`(now,UTC)、`DTSTART`(浮動本地時間 `YYYYMMDDTHHmmss`)、`DURATION:PT15M`、`SUMMARY`(「寵物名:標題」)、`DESCRIPTION`(「打開寵物健康記錄打勾完成」)、`VALARM`(`TRIGGER:-PT{n}M`,`alertMinutesBefore > 0` 才加)。
+- 每個 VEVENT:`UID`、`DTSTAMP`(now,UTC)、`DTSTART`(浮動本地時間 `YYYYMMDDTHHmmss`)、`DURATION:PT15M`、`SUMMARY`(「寵物名:標題」)、`DESCRIPTION`(「打開寵物健康記錄打勾完成」)、`VALARM`(`TRIGGER:-PT{n}M`;`alertMinutesBefore` 為 0 時也加,`-PT0M` 表示準時提醒。2026-09-24 手機實測後改:原本 0 不加 VALARM,iOS 就完全不通知)。
 - 規則對應:
   - daily:每個時段一個 VEVENT,`UID = ${scheduleId}-${i}@pet-health`,`RRULE:FREQ=DAILY`。
   - weekly:`UID = ${scheduleId}@pet-health`,`RRULE:FREQ=WEEKLY;BYDAY=MO,TH`(0..6 → SU..SA)。DTSTART 取 startDate 起第一個符合的星期。
@@ -207,7 +207,7 @@ Props:`days: string[]`、`selection: string`(pet id 或 `ALL_PETS`)、`showOverd
 
 - `src/platform/badge.ts`:`setAppBadge(count)`、`clearAppBadge()`,`navigator.setAppBadge` 不存在或拋錯時靜默。
 - iOS 只在 Web App 取得通知權限後才畫角標(WebKit「Badging for Home Screen Web Apps」),所以提醒設定頁有「App 圖示角標」區塊:`BadgePermission` 元件依 `getBadgePermission()`(unsupported / default / granted / denied)顯示說明或「允許顯示角標」按鈕,按下呼叫 `requestBadgePermission()`;`TodoBadge` 以 `useSyncExternalStore` 監聽權限變化後重設數字。App 不發推播。(2026-09-24 手機實測後補)
-- `src/hooks/useTodoBadge.ts`:在 `AppShell` 呼叫,計算全部寵物在同一個 8 天窗內未完成的 schedule 項目數(不含紀念日與備份),變動時更新角標;0 時清除。
+- `TodoBadge`(掛在 `AppShell`):計算全部寵物在同一個 8 天窗內、時間已到且未打勾的 schedule 項目數(逾期日全部,今天只算時間 ≤ 現在的;`dueScheduleCount`,不含紀念日與備份),變動時更新角標;0 時清除。今天下一個未打勾的時間點(`nextDueAt`)到時以計時器重算,App 回到前景也重算;App 關閉時不會更新,沒有推播。(2026-09-24 手機實測後改:原本整天未完成數一早就出現)
 
 ### 6.3 提醒設定頁
 

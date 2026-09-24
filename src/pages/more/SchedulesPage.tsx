@@ -95,7 +95,7 @@ export default function SchedulesPage() {
             )}
             <p className="text-sm text-muted-foreground">按下後 iPhone 會跳出訂閱畫面,確認即可;行事曆會照現在的排程建立事件並提前提醒。</p>
             <p className="text-sm text-muted-foreground">修改排程後要重新加入:先在行事曆 App 取消訂閱舊的,再按一次「加入行事曆」。</p>
-            <p className="text-sm text-muted-foreground">訂閱畫面請把「移除提示」關掉,否則行事曆不會通知;已訂閱的可到 設定 → 行事曆 → 帳號 → 已訂閱的行事曆 修改。</p>
+            <p className="text-sm text-muted-foreground">iPhone 訂閱時預設會「移除提示」,行事曆就不會通知:到行事曆 App → 行事曆 → 這個行事曆旁的 (i) → 關掉「移除提示」,再把行事曆列表往下拉重新整理。</p>
             {urls?.tooLong && (
               <p role="alert" className="text-sm text-destructive">
                 提醒太多,網址超過長度限制;請改用單一寵物加入。
@@ -121,7 +121,7 @@ export default function SchedulesPage() {
 
         <section className="space-y-3 rounded-card bg-card p-4 shadow-card">
           <h2 className="font-heading text-base">App 圖示角標</h2>
-          <p className="text-sm text-muted-foreground">iPhone 要先允許通知,主畫面圖示才會顯示未完成的待辦數;App 不會發送任何推播。</p>
+          <p className="text-sm text-muted-foreground">iPhone 要先允許通知,主畫面圖示才會顯示已到時間、還沒打勾的待辦數;數字只在 App 開著或下次打開時更新,App 不會發送任何推播。</p>
           <BadgePermission />
         </section>
 

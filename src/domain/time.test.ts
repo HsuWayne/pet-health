@@ -8,6 +8,7 @@ import {
   isSameLocalDay,
   msUntilNextMidnight,
   nowIso,
+  timeKey,
   timeLabel,
   toLocalInputValue,
 } from "@/domain/time";
@@ -61,6 +62,11 @@ describe("time", () => {
 
   it("timeLabel gives local HH:mm", () => {
     expect(timeLabel(new Date(2026, 8, 17, 8, 5).toISOString())).toBe("08:05");
+  });
+
+  it("timeKey gives local HH:mm of a Date", () => {
+    expect(timeKey(new Date(2026, 8, 17, 8, 5))).toBe("08:05");
+    expect(timeKey(new Date(2026, 8, 17, 23, 59, 59))).toBe("23:59");
   });
 
   it("msUntilNextMidnight counts down to local midnight, floored at 1s", () => {

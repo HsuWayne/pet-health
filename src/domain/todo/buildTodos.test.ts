@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Pet, PetRecord, Schedule } from "@/data/types";
-import { buildTodos, expectedKeys, todoWindow } from "@/domain/todo/buildTodos";
+import { buildTodos, dueScheduleCount, expectedKeys, nextDueAt, todoWindow } from "@/domain/todo/buildTodos";
 
 const pet = (id: string, extra: Partial<Pet> = {}): Pet => ({ id, name: id === "p1" ? "小黑" : "咪咪", species: "dog", sex: "unknown", chipHistory: [], anniversaries: [], createdAt: "", updatedAt: "", ...extra });
 const sched = (id: string, petId: string, extra: Partial<Schedule> = {}): Schedule => ({
@@ -72,5 +72,31 @@ describe("buildTodos", () => {
     expect(danger[0].tone).toBe("danger");
     expect(buildTodos({ ...base, schedules: [], days: ["2026-09-23"] })).toEqual([]);
     expect(buildTodos({ ...base, schedules: [], lastBackupAt: null, days: ["2026-09-22"] })).toEqual([]);
+  });
+});
+
+describe("dueScheduleCount / nextDueAt", () => {
+  // s1: 09-22 08:00 and 18:00 (past day, unticked); 09-23 08:00 (ticked); 09-23 18:00 (unticked)
+  const items = buildTodos({ ...base, schedules: [sched("s1", "p1")], records: [rec("r1", "s1:2026-09-23:08:00")], days: ["2026-09-22", "2026-09-23"] });
+
+  it("counts unticked schedule rows whose time has come: past days, and today up to now", () => {
+    expect(dueScheduleCount(items, new Date(2026, 8, 23, 7, 59))).toBe(2);
+    expect(dueScheduleCount(items, new Date(2026, 8, 23, 17, 59, 59))).toBe(2);
+    expect(dueScheduleCount(items, new Date(2026, 8, 23, 18, 0))).toBe(3);
+    expect(dueScheduleCount(items, new Date(2026, 8, 24, 0, 0))).toBe(3);
+  });
+
+  it("ignores anniversary and backup rows", () => {
+    const rows = buildTodos({ ...base, pets: [pet("p1", { birthday: "2020-09-23" })], schedules: [], lastBackupAt: null, days: ["2026-09-23"] });
+    expect(rows.map((i) => i.kind)).toEqual(["anniversary", "backup"]);
+    expect(dueScheduleCount(rows, new Date(2026, 8, 23, 23, 59))).toBe(0);
+    expect(nextDueAt(rows, new Date(2026, 8, 23, 0, 0))).toBeNull();
+  });
+
+  it("nextDueAt is the next unticked schedule time after now, null once the last one has passed", () => {
+    expect(nextDueAt(items, new Date(2026, 8, 22, 12, 0))).toEqual(new Date(2026, 8, 22, 18, 0));
+    expect(nextDueAt(items, new Date(2026, 8, 23, 7, 59))).toEqual(new Date(2026, 8, 23, 18, 0)); // 08:00 is ticked
+    expect(nextDueAt(items, new Date(2026, 8, 23, 17, 59, 59))).toEqual(new Date(2026, 8, 23, 18, 0));
+    expect(nextDueAt(items, new Date(2026, 8, 23, 18, 0))).toBeNull();
   });
 });
