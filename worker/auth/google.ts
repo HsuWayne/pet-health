@@ -1,5 +1,6 @@
 import type { Context } from "hono";
 import { deleteCookie, getCookie, setCookie } from "hono/cookie";
+import { decodeBase64Url } from "../../src/domain/ics/base64url";
 import type { AppEnv } from "../env";
 import { nowIso, randomToken } from "../lib/ids";
 import { createSession, setSessionCookie } from "./session";
@@ -58,7 +59,7 @@ function parseIdToken(token: string, clientId: string): IdTokenPayload | null {
   if (parts.length !== 3) return null;
   let payload: IdTokenPayload;
   try {
-    payload = JSON.parse(atob(parts[1].replace(/-/g, "+").replace(/_/g, "/"))) as IdTokenPayload;
+    payload = JSON.parse(decodeBase64Url(parts[1])) as IdTokenPayload;
   } catch {
     return null;
   }
@@ -78,33 +79,39 @@ export async function googleCallback(c: Context<AppEnv>): Promise<Response> {
   if (sep < 0 || cookie.slice(0, sep) !== state) return errorRedirect(c);
   const ret = safeReturnPath(cookie.slice(sep + 1));
 
-  const tokenRes = await fetch(TOKEN_URL, {
-    method: "POST",
-    headers: { "content-type": "application/x-www-form-urlencoded" },
-    body: new URLSearchParams({
-      code,
-      client_id: c.env.GOOGLE_CLIENT_ID,
-      client_secret: c.env.GOOGLE_CLIENT_SECRET,
-      redirect_uri: `${c.env.APP_ORIGIN}${CALLBACK_PATH}`,
-      grant_type: "authorization_code",
-    }),
-  });
-  if (!tokenRes.ok) return errorRedirect(c);
-  const tokens = (await tokenRes.json().catch(() => null)) as { id_token?: string } | null;
-  const payload = tokens?.id_token ? parseIdToken(tokens.id_token, c.env.GOOGLE_CLIENT_ID) : null;
-  if (!payload) return errorRedirect(c);
+  let sessionId: string;
+  try {
+    const tokenRes = await fetch(TOKEN_URL, {
+      method: "POST",
+      headers: { "content-type": "application/x-www-form-urlencoded" },
+      body: new URLSearchParams({
+        code,
+        client_id: c.env.GOOGLE_CLIENT_ID,
+        client_secret: c.env.GOOGLE_CLIENT_SECRET,
+        redirect_uri: `${c.env.APP_ORIGIN}${CALLBACK_PATH}`,
+        grant_type: "authorization_code",
+      }),
+    });
+    if (!tokenRes.ok) return errorRedirect(c);
+    const tokens = (await tokenRes.json().catch(() => null)) as { id_token?: string } | null;
+    const payload = tokens?.id_token ? parseIdToken(tokens.id_token, c.env.GOOGLE_CLIENT_ID) : null;
+    if (!payload) return errorRedirect(c);
 
-  const now = nowIso();
-  const name = payload.name?.trim() || payload.email!.split("@")[0];
-  await c.env.DB.prepare(
-    "INSERT INTO users (id, google_sub, email, display_name, created_at) VALUES (?, ?, ?, ?, ?) ON CONFLICT(google_sub) DO UPDATE SET email = excluded.email, display_name = excluded.display_name",
-  )
-    .bind(crypto.randomUUID(), payload.sub, payload.email, name, now)
-    .run();
-  const user = await c.env.DB.prepare("SELECT id FROM users WHERE google_sub = ?").bind(payload.sub).first<{ id: string }>();
-  if (!user) return errorRedirect(c);
+    const now = nowIso();
+    const name = payload.name?.trim() || payload.email!.split("@")[0];
+    await c.env.DB.prepare(
+      "INSERT INTO users (id, google_sub, email, display_name, created_at) VALUES (?, ?, ?, ?, ?) ON CONFLICT(google_sub) DO UPDATE SET email = excluded.email, display_name = excluded.display_name",
+    )
+      .bind(crypto.randomUUID(), payload.sub, payload.email, name, now)
+      .run();
+    const user = await c.env.DB.prepare("SELECT id FROM users WHERE google_sub = ?").bind(payload.sub).first<{ id: string }>();
+    if (!user) return errorRedirect(c);
 
-  const sessionId = await createSession(c.env.DB, user.id);
+    sessionId = await createSession(c.env.DB, user.id);
+  } catch {
+    // Network or database failure: the browser is on the callback URL, so never answer with raw JSON.
+    return errorRedirect(c);
+  }
   deleteCookie(c, STATE_COOKIE, { path: "/" });
   setSessionCookie(c, sessionId);
   return c.redirect(`${c.env.APP_ORIGIN}${ret}${ret.includes("?") ? "&" : "?"}login=ok`, 302);

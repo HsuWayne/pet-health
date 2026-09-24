@@ -83,4 +83,19 @@ describe("google login", () => {
     const res = await t.app.request("/api/auth/google/callback?code=c&state=s4", { headers: { Cookie: "oauth_state=s4|/" } }, t.env);
     expect(res.headers.get("location")).toBe("http://localhost:5173/more/account?login=error");
   });
+
+  it("a network failure on the token exchange lands on login=error", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => { throw new TypeError("network"); }));
+    const res = await t.app.request("/api/auth/google/callback?code=c&state=s5", { headers: { Cookie: "oauth_state=s5|/" } }, t.env);
+    expect(res.status).toBe(302);
+    expect(res.headers.get("location")).toBe("http://localhost:5173/more/account?login=error");
+  });
+
+  it("keeps a non-ASCII display name intact", async () => {
+    // Buffer encodes the fake id_token payload as UTF-8, like Google does.
+    vi.stubGlobal("fetch", googleOk({ ...validPayload, sub: "g-456", email: "wang@gmail.com", name: "王小明" }));
+    const res = await t.app.request("/api/auth/google/callback?code=c&state=s6", { headers: { Cookie: "oauth_state=s6|/" } }, t.env);
+    const me = await t.app.request("/api/me", { headers: { Cookie: `session=${sessionCookieFrom(res)}` } }, t.env);
+    expect(await me.json()).toMatchObject({ user: { displayName: "王小明" } });
+  });
 });
