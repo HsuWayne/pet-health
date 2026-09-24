@@ -4,6 +4,7 @@ import { useState } from "react";
 import { Link } from "react-router";
 import { toast } from "sonner";
 import { TopBar } from "@/app/TopBar";
+import { BadgePermission } from "@/components/todo/BadgePermission";
 import { CategoryDot } from "@/components/CategoryDot";
 import { EmptyState } from "@/components/EmptyState";
 import { ChoiceChips } from "@/components/form/ChoiceChips";
@@ -94,6 +95,7 @@ export default function SchedulesPage() {
             )}
             <p className="text-sm text-muted-foreground">按下後 iPhone 會跳出訂閱畫面,確認即可;行事曆會照現在的排程建立事件並提前提醒。</p>
             <p className="text-sm text-muted-foreground">修改排程後要重新加入:先在行事曆 App 取消訂閱舊的,再按一次「加入行事曆」。</p>
+            <p className="text-sm text-muted-foreground">訂閱畫面請把「移除提示」關掉,否則行事曆不會通知;已訂閱的可到 設定 → 行事曆 → 帳號 → 已訂閱的行事曆 修改。</p>
             {urls?.tooLong && (
               <p role="alert" className="text-sm text-destructive">
                 提醒太多,網址超過長度限制;請改用單一寵物加入。
@@ -116,6 +118,12 @@ export default function SchedulesPage() {
             </details>
           </section>
         )}
+
+        <section className="space-y-3 rounded-card bg-card p-4 shadow-card">
+          <h2 className="font-heading text-base">App 圖示角標</h2>
+          <p className="text-sm text-muted-foreground">iPhone 要先允許通知,主畫面圖示才會顯示未完成的待辦數;App 不會發送任何推播。</p>
+          <BadgePermission />
+        </section>
 
         {visible.length === 0 ? (
           <EmptyState

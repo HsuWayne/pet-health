@@ -386,7 +386,7 @@ Dexie 的 `version(n).stores()` 管 schema 版本;每次改表都加一個版本
 
 ### 7.1 第一層:App 內今日待辦(必做)
 
-首頁與日曆頁頂部的 checkbox 清單,加上 icon 角標顯示未完成數。只要每天會打開 App 一次,這層就夠用。
+首頁與日曆頁頂部的 checkbox 清單,加上 icon 角標顯示未完成數。只要每天會打開 App 一次,這層就夠用。iOS 只在主畫面 Web App 取得「通知」權限後才顯示角標,所以提醒設定頁提供「允許顯示角標」按鈕(不發推播,只是權限開關)。
 
 ### 7.2 第二層:訂閱到行事曆(必做,取代本機通知;iOS 與 Google 皆可)
 
@@ -395,6 +395,7 @@ Dexie 的 `version(n).stores()` 管 schema 版本;每次改表都加一個版本
 - 五種規則對應 iCalendar:daily 多時段 → 每個時段一個 VEVENT 加 `RRULE:FREQ=DAILY`;weekly → `FREQ=WEEKLY;BYDAY=`;monthly → `FREQ=MONTHLY;BYMONTHDAY=`(29–31 日用 `BYMONTHDAY=n,-1;BYSETPOS=1` 順延月底);interval → `FREQ=DAILY;INTERVAL=N`;once → 單一 VEVENT。每個 VEVENT 帶 `VALARM`(提前 `alertMinutesBefore` 分鐘)。生日、到家日、紀念日為每年重複的全日事件。
 - `UID` 固定為 `${scheduleId}@pet-health`(daily 多時段為 `${scheduleId}-${i}@pet-health`),`SUMMARY` 為「寵物名:排程標題」,`X-WR-CALNAME` 為訂閱名稱(單一寵物「寵物名 提醒」,全部「寵物健康記錄」)。
 - 匯出可選「全部寵物」或單一寵物。
+- **iOS 訂閱流程預設打開「移除提示」**,會拿掉訂閱內所有 VALARM;畫面上要提醒使用者在訂閱畫面關掉它(或事後到 設定 → 行事曆 → 帳號 → 已訂閱的行事曆 修改),否則不會通知(2026-09-24 實測)。
 - **M2 的限制要寫在畫面上**:網址內含全部內容,修改排程後要重新加入,先在行事曆 App 取消訂閱舊的再按一次;網址有長度上限(約 14,000 字元,二三十個排程),超過時提示改用單一寵物。
 - **M3 必做:固定訂閱網址**。有伺服器與同步後,改為 `/ics/<家庭訂閱代碼>` 這種固定網址,由 Worker 從 D1 即時產生;行事曆的訂閱會自動跟著排程更新,不必再取消重訂。代碼要夠長、可撤銷重發(在「提醒設定」提供「重設訂閱網址」)。
 
