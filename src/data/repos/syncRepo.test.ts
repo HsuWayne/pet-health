@@ -1,0 +1,114 @@
+import { beforeEach, describe, expect, it } from "vitest";
+import { db } from "@/data/db";
+import { petRepo } from "@/data/repos/petRepo";
+import { recordRepo } from "@/data/repos/recordRepo";
+import { scheduleRepo } from "@/data/repos/scheduleRepo";
+import { SETTING_KEYS, settingsRepo } from "@/data/repos/settingsRepo";
+import { syncRepo } from "@/data/repos/syncRepo";
+import type { ServerRow } from "@/domain/sync/types";
+
+const t0 = "2026-09-24T09:00:00.000Z";
+const t1 = "2026-09-24T10:00:00.000Z";
+const t2 = "2026-09-24T11:00:00.000Z";
+
+function newPet(name = "小黑") {
+  return petRepo.create({ name, species: "dog", sex: "unknown", chipHistory: [], anniversaries: [] });
+}
+function newRecord(petId: string, occurrenceKey?: string) {
+  return recordRepo.add({ petId, type: "water", occurredAt: t1, photoIds: [], payload: { ml: 100 }, source: occurrenceKey ? "todo" : "manual", occurrenceKey });
+}
+function serverPet(id: string, updatedAt: string, rev: number, extra: Record<string, unknown> = {}): ServerRow {
+  return { table: "pets", id, rev, updatedAt, data: { id, name: "遠端", species: "cat", sex: "unknown", chipHistory: [], anniversaries: [], createdAt: t0, updatedAt, ...extra } };
+}
+
+describe("syncRepo", () => {
+  beforeEach(async () => {
+    await Promise.all([db.pets.clear(), db.records.clear(), db.schedules.clear(), db.photos.clear(), db.settings.clear()]);
+  });
+
+  it("counts and collects dirty rows across the three tables, stripping dirty/rev", async () => {
+    const pet = await newPet();
+    await newRecord(pet.id);
+    await scheduleRepo.add({ petId: pet.id, recordType: "medication", title: "藥", rule: { kind: "daily", times: ["08:00"] }, alertMinutesBefore: 0, active: true, startDate: "2026-09-01" });
+    expect(await syncRepo.countDirty()).toBe(3);
+    const rows = await syncRepo.collectDirty(10);
+    expect(rows.map((r) => r.table)).toEqual(["pets", "records", "schedules"]);
+    expect(rows[0]).toMatchObject({ id: pet.id, updatedAt: pet.updatedAt });
+    expect(rows[0].data).not.toHaveProperty("dirty");
+    expect(rows[0].data).toMatchObject({ name: "小黑" });
+    expect(await syncRepo.collectDirty(2)).toHaveLength(2);
+  });
+
+  it("markClean clears dirty and stores rev, but keeps a row edited in flight dirty", async () => {
+    const pet = await newPet();
+    const [row] = await syncRepo.collectDirty(10);
+    await new Promise((r) => setTimeout(r, 2)); // the in-flight edit must get a later updatedAt
+    await petRepo.update(pet.id, { name: "改了" });
+    await syncRepo.markClean([{ table: "pets", id: pet.id, rev: 7, updatedAt: row.updatedAt }]);
+    expect((await db.pets.get(pet.id))?.dirty).toBe(1);
+    const [again] = await syncRepo.collectDirty(10);
+    await syncRepo.markClean([{ table: "pets", id: pet.id, rev: 8, updatedAt: again.updatedAt }]);
+    expect(await db.pets.get(pet.id)).toMatchObject({ dirty: 0, rev: 8 });
+    expect(await syncRepo.countDirty()).toBe(0);
+  });
+
+  it("applyPulled inserts, overwrites clean rows, keeps newer dirty rows, and advances the cursor last", async () => {
+    const pet = await newPet();
+    await syncRepo.markClean([{ table: "pets", id: pet.id, rev: 1, updatedAt: pet.updatedAt }]);
+    const dirtyPet = await newPet("本機新");
+    await syncRepo.applyPulled(
+      [serverPet("new1", t1, 5), serverPet(pet.id, t2, 6, { name: "遠端改" }), serverPet(dirtyPet.id, t0, 7, { name: "遠端舊" })],
+      7,
+    );
+    expect(await db.pets.get("new1")).toMatchObject({ name: "遠端", dirty: 0, rev: 5 });
+    expect(await db.pets.get(pet.id)).toMatchObject({ name: "遠端改", dirty: 0, rev: 6 });
+    expect(await db.pets.get(dirtyPet.id)).toMatchObject({ name: "本機新", dirty: 1 });
+    expect(await syncRepo.getCursor()).toBe(7);
+    await syncRepo.applyPulled([serverPet("new2", t1, 9)], null);
+    expect(await syncRepo.getCursor()).toBe(7);
+  });
+
+  it("applyPulled drops a different local record that holds the same occurrenceKey", async () => {
+    const pet = await newPet();
+    const mine = await newRecord(pet.id, "s1:2026-09-24:08:00");
+    const remote: ServerRow = { table: "records", id: "theirs", rev: 3, updatedAt: t2, data: { id: "theirs", petId: pet.id, type: "water", occurredAt: t1, photoIds: [], payload: {}, source: "todo", occurrenceKey: "s1:2026-09-24:08:00", createdAt: t2, updatedAt: t2 } };
+    await syncRepo.applyPulled([remote], 3);
+    expect(await db.records.get(mine.id)).toBeUndefined();
+    expect(await db.records.get("theirs")).toMatchObject({ occurrenceKey: "s1:2026-09-24:08:00", dirty: 0 });
+  });
+
+  it("applies a soft delete as a row, not a physical delete", async () => {
+    await syncRepo.applyPulled([{ ...serverPet("gone", t1, 2), deletedAt: t1, data: { ...serverPet("gone", t1, 2).data, deletedAt: t1 } }], 2);
+    expect(await db.pets.get("gone")).toMatchObject({ deletedAt: t1, dirty: 0 });
+    expect(await petRepo.listAll()).toEqual([]);
+  });
+
+  it("deleteLocal removes the row physically", async () => {
+    const pet = await newPet();
+    await syncRepo.deleteLocal("pets", pet.id);
+    expect(await db.pets.get(pet.id)).toBeUndefined();
+  });
+
+  it("markAllDirty flags every row and resets the cursor", async () => {
+    const pet = await newPet();
+    await syncRepo.markClean([{ table: "pets", id: pet.id, rev: 1, updatedAt: pet.updatedAt }]);
+    await settingsRepo.set(SETTING_KEYS.syncCursor, 9);
+    await syncRepo.markAllDirty();
+    expect((await db.pets.get(pet.id))?.dirty).toBe(1);
+    expect(await syncRepo.getCursor()).toBe(0);
+  });
+
+  it("wipeLocal clears everything except the account cache", async () => {
+    const pet = await newPet();
+    await newRecord(pet.id);
+    await settingsRepo.set(SETTING_KEYS.account, { user: { id: "u" } });
+    await settingsRepo.set(SETTING_KEYS.currentPetId, pet.id);
+    await settingsRepo.set(SETTING_KEYS.syncCursor, 9);
+    await syncRepo.wipeLocal();
+    expect(await db.pets.count()).toBe(0);
+    expect(await db.records.count()).toBe(0);
+    expect(await settingsRepo.get(SETTING_KEYS.currentPetId, null)).toBeNull();
+    expect(await syncRepo.getCursor()).toBe(0);
+    expect(await settingsRepo.get(SETTING_KEYS.account, null)).toEqual({ user: { id: "u" } });
+  });
+});
