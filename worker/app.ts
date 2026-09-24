@@ -1,5 +1,6 @@
 import { Hono } from "hono";
 import { decodeBase64Url } from "../src/domain/ics/base64url";
+import { googleCallback, googleStart } from "./auth/google";
 import { clearSessionCookie, deleteSession, loadAccount, requireSession } from "./auth/session";
 import type { AppEnv } from "./env";
 
@@ -20,6 +21,8 @@ export function createApp(): App {
 
   app.get("/api/health", (c) => c.json({ ok: true }));
   app.get("/api/me", requireSession, async (c) => c.json(await loadAccount(c.env.DB, c.get("user"))));
+  app.get("/api/auth/google/start", googleStart);
+  app.get("/api/auth/google/callback", googleCallback);
   app.post("/api/auth/logout", requireSession, async (c) => {
     await deleteSession(c.env.DB, c.get("user").sessionId);
     clearSessionCookie(c);
