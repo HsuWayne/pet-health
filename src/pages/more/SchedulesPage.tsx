@@ -93,9 +93,11 @@ export default function SchedulesPage() {
                 onChange={(v) => v && setScope(v)}
               />
             )}
-            <p className="text-sm text-muted-foreground">按下後 iPhone 會跳出訂閱畫面,確認即可;行事曆會照現在的排程建立事件並提前提醒。</p>
-            <p className="text-sm text-muted-foreground">修改排程後要重新加入:先在行事曆 App 取消訂閱舊的,再按一次「加入行事曆」。</p>
-            <p className="text-sm text-muted-foreground">iPhone 訂閱時預設會「移除提示」,行事曆就不會通知:到行事曆 App → 行事曆 → 這個行事曆旁的 (i) → 關掉「移除提示」,再把行事曆列表往下拉重新整理。</p>
+            <ol className="list-decimal space-y-1 pl-5 text-sm text-muted-foreground">
+              <li>按下「加入行事曆」,行事曆會打開「加入訂閱行事曆」,網址已經填好,按「尋找」。</li>
+              <li>看到名稱「寵物名 提醒」後,點下面的「訂閱詳細資訊」,把「移除提示」關掉,再完成加入。沒關的話行事曆不會通知。</li>
+              <li>修改排程後要重新加入:先在行事曆 App 取消訂閱舊的,再從第 1 步做一次。</li>
+            </ol>
             {urls?.tooLong && (
               <p role="alert" className="text-sm text-destructive">
                 提醒太多,網址超過長度限制;請改用單一寵物加入。
