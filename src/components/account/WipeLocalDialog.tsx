@@ -6,6 +6,8 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Label } from "@/components/ui/label";
 import { syncRepo } from "@/data/repos/syncRepo";
+import { accountStore } from "@/sync/account";
+import { syncEngine } from "@/sync/engine";
 
 interface Props {
   open: boolean;
@@ -19,13 +21,20 @@ export function WipeLocalDialog({ open, onOpenChange, reason }: Props) {
   const [agreed, setAgreed] = useState(false);
   const [busy, setBusy] = useState(false);
 
+  function close() {
+    setAgreed(false);
+    onOpenChange(false);
+  }
+
   async function wipe() {
     setBusy(true);
     try {
       await syncRepo.wipeLocal();
-      onOpenChange(false);
+      close();
       toast.success("已清空本機資料");
       navigate("/");
+      // The household's data comes back now rather than on the next trigger.
+      if (accountStore.get().status === "ready") void syncEngine.syncNow();
     } catch (err) {
       console.error(err);
       toast.error("清空失敗,資料沒有變動");
@@ -41,7 +50,7 @@ export function WipeLocalDialog({ open, onOpenChange, reason }: Props) {
           <DialogTitle className="font-heading">清空這台裝置的資料?</DialogTitle>
           <DialogDescription>
             {reason ? `${reason} ` : ""}所有寵物、紀錄、照片與提醒都會從這台裝置刪除,無法復原。建議先
-            <Link to="/more/backup" className="underline" onClick={() => onOpenChange(false)}>匯出備份</Link>
+            <Link to="/more/backup" className="underline" onClick={close}>匯出備份</Link>
             。若你已在家庭中,同步會把家庭的資料再下載回來。
           </DialogDescription>
         </DialogHeader>
@@ -50,7 +59,7 @@ export function WipeLocalDialog({ open, onOpenChange, reason }: Props) {
           我知道這無法復原
         </Label>
         <DialogFooter className="flex-row justify-end gap-2">
-          <Button variant="ghost" className="h-11 rounded-pill px-5" onClick={() => onOpenChange(false)}>取消</Button>
+          <Button variant="ghost" className="h-11 rounded-pill px-5" onClick={close}>取消</Button>
           <Button variant="destructive" className="h-11 rounded-pill px-5 font-semibold" disabled={!agreed || busy} onClick={wipe}>清空</Button>
         </DialogFooter>
       </DialogContent>
