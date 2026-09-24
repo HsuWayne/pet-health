@@ -5,7 +5,7 @@ import { ALL_PETS, ageText, daysSince, daysUntilAnniversary, defaultQuickTypes, 
 const today = new Date(2026, 8, 17); // 2026-09-17 local
 
 function pet(id: string): Pet {
-  return { id, name: id, species: "dog", sex: "unknown", chipHistory: [], anniversaries: [], createdAt: "", updatedAt: "" };
+  return { id, name: id, species: "dog", sex: "unknown", chipHistory: [], anniversaries: [], createdAt: "", updatedAt: "", dirty: 0 };
 }
 
 describe("pet domain", () => {

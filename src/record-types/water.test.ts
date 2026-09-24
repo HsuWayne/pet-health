@@ -3,7 +3,7 @@ import type { PetRecord } from "@/data/types";
 import { waterType } from "@/record-types/water";
 
 function rec(payload: Record<string, unknown>): PetRecord {
-  return { id: "r", petId: "p", type: "water", occurredAt: "2026-09-17T00:00:00.000Z", photoIds: [], payload, source: "manual", createdAt: "", updatedAt: "" };
+  return { id: "r", petId: "p", type: "water", occurredAt: "2026-09-17T00:00:00.000Z", photoIds: [], payload, source: "manual", createdAt: "", updatedAt: "", dirty: 0 };
 }
 
 describe("water type", () => {

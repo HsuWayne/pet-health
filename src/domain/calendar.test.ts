@@ -3,7 +3,7 @@ import type { PetRecord } from "@/data/types";
 import { categoryDots, dayHeading, groupByDay, monthGrid, monthRange, monthTitle, shiftMonth } from "@/domain/calendar";
 
 function rec(occurredAt: string, type: string): PetRecord {
-  return { id: occurredAt + type, petId: "p", type, occurredAt, photoIds: [], payload: {}, source: "manual", createdAt: "", updatedAt: "" };
+  return { id: occurredAt + type, petId: "p", type, occurredAt, photoIds: [], payload: {}, source: "manual", createdAt: "", updatedAt: "", dirty: 0 };
 }
 
 describe("calendar domain", () => {

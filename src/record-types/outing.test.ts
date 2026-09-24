@@ -3,7 +3,7 @@ import type { PetRecord } from "@/data/types";
 import { activityLabel, outingType } from "@/record-types/outing";
 
 function rec(payload: Record<string, unknown>, endedAt?: string): PetRecord {
-  return { id: "r", petId: "p", type: "outing", occurredAt: "2026-09-17T01:00:00.000Z", endedAt, photoIds: [], payload, source: "manual", createdAt: "", updatedAt: "" };
+  return { id: "r", petId: "p", type: "outing", occurredAt: "2026-09-17T01:00:00.000Z", endedAt, photoIds: [], payload, source: "manual", createdAt: "", updatedAt: "", dirty: 0 };
 }
 
 describe("outing type", () => {

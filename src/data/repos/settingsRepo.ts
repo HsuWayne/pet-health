@@ -5,7 +5,13 @@ export const SETTING_KEYS = {
   quickRecordTypes: "quickRecordTypes",
   lastBackupAt: "lastBackupAt",
   installHintDismissed: "installHintDismissed",
+  syncCursor: "syncCursor",
+  account: "account",
+  lastSyncedAt: "lastSyncedAt",
 } as const;
+
+/** Device-level sync state; never part of a backup. */
+export const SYNC_SETTING_KEYS: string[] = [SETTING_KEYS.syncCursor, SETTING_KEYS.account, SETTING_KEYS.lastSyncedAt];
 
 export const settingsRepo = {
   async get<T>(key: string, fallback: T): Promise<T> {

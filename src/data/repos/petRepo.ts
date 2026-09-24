@@ -20,18 +20,18 @@ export const petRepo = {
   },
   async create(input: NewPet): Promise<Pet> {
     const now = nowIso();
-    const pet: Pet = { ...input, id: crypto.randomUUID(), createdAt: now, updatedAt: now };
+    const pet: Pet = { ...input, id: crypto.randomUUID(), createdAt: now, updatedAt: now, dirty: 1 };
     await db.pets.add(pet);
     return pet;
   },
   async update(id: string, patch: Partial<NewPet>): Promise<void> {
-    await db.pets.update(id, { ...patch, updatedAt: nowIso() });
+    await db.pets.update(id, { ...patch, updatedAt: nowIso(), dirty: 1 });
   },
   async archive(id: string): Promise<void> {
     const now = nowIso();
-    await db.pets.update(id, { archivedAt: now, updatedAt: now });
+    await db.pets.update(id, { archivedAt: now, updatedAt: now, dirty: 1 });
   },
   async unarchive(id: string): Promise<void> {
-    await db.pets.update(id, { archivedAt: undefined, updatedAt: nowIso() });
+    await db.pets.update(id, { archivedAt: undefined, updatedAt: nowIso(), dirty: 1 });
   },
 };

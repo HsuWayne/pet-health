@@ -2,11 +2,11 @@ import { describe, expect, it } from "vitest";
 import type { Pet, PetRecord, Schedule } from "@/data/types";
 import { buildTodos, dueScheduleCount, expectedKeys, nextDueAt, todoWindow } from "@/domain/todo/buildTodos";
 
-const pet = (id: string, extra: Partial<Pet> = {}): Pet => ({ id, name: id === "p1" ? "小黑" : "咪咪", species: "dog", sex: "unknown", chipHistory: [], anniversaries: [], createdAt: "", updatedAt: "", ...extra });
+const pet = (id: string, extra: Partial<Pet> = {}): Pet => ({ id, name: id === "p1" ? "小黑" : "咪咪", species: "dog", sex: "unknown", chipHistory: [], anniversaries: [], createdAt: "", updatedAt: "", dirty: 0, ...extra });
 const sched = (id: string, petId: string, extra: Partial<Schedule> = {}): Schedule => ({
-  id, petId, recordType: "medication", title: "藥", rule: { kind: "daily", times: ["08:00", "18:00"] }, alertMinutesBefore: 0, active: true, startDate: "2026-09-01", createdAt: "", updatedAt: "", ...extra,
+  id, petId, recordType: "medication", title: "藥", rule: { kind: "daily", times: ["08:00", "18:00"] }, alertMinutesBefore: 0, active: true, startDate: "2026-09-01", createdAt: "", updatedAt: "", dirty: 0, ...extra,
 });
-const rec = (id: string, occurrenceKey: string, type = "medication"): PetRecord => ({ id, petId: "p1", type, occurredAt: "2026-09-22T00:00:00.000Z", photoIds: [], payload: {}, source: "todo", occurrenceKey, createdAt: "", updatedAt: "" });
+const rec = (id: string, occurrenceKey: string, type = "medication"): PetRecord => ({ id, petId: "p1", type, occurredAt: "2026-09-22T00:00:00.000Z", photoIds: [], payload: {}, source: "todo", occurrenceKey, createdAt: "", updatedAt: "", dirty: 0 });
 const base = { pets: [pet("p1")], records: [] as PetRecord[], today: "2026-09-23", lastBackupAt: "2026-09-20T00:00:00.000Z" };
 
 describe("todoWindow / expectedKeys", () => {

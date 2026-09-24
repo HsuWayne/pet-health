@@ -10,7 +10,7 @@ describe("litter_clean type", () => {
   });
 
   it("summarises as done", () => {
-    const r: PetRecord = { id: "r", petId: "p", type: "litter_clean", occurredAt: "", photoIds: [], payload: {}, source: "manual", createdAt: "", updatedAt: "" };
+    const r: PetRecord = { id: "r", petId: "p", type: "litter_clean", occurredAt: "", photoIds: [], payload: {}, source: "manual", createdAt: "", updatedAt: "", dirty: 0 };
     expect(litterCleanType.summary(r)).toBe("已清理");
   });
 });

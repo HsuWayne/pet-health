@@ -3,9 +3,9 @@ import type { Pet, Schedule } from "@/data/types";
 import { buildIcs, escapeText, foldLine, icsFileName } from "@/domain/ics/buildIcs";
 
 const now = new Date("2026-09-23T01:02:03.000Z");
-const pet: Pet = { id: "p1", name: "小黑", species: "dog", sex: "unknown", chipHistory: [], anniversaries: [], createdAt: "", updatedAt: "" };
+const pet: Pet = { id: "p1", name: "小黑", species: "dog", sex: "unknown", chipHistory: [], anniversaries: [], createdAt: "", updatedAt: "", dirty: 0 };
 const sched = (extra: Partial<Schedule>): Schedule => ({
-  id: "s1", petId: "p1", recordType: "medication", title: "心絲蟲藥", rule: { kind: "daily", times: ["08:00"] }, alertMinutesBefore: 0, active: true, startDate: "2026-09-01", createdAt: "", updatedAt: "", ...extra,
+  id: "s1", petId: "p1", recordType: "medication", title: "心絲蟲藥", rule: { kind: "daily", times: ["08:00"] }, alertMinutesBefore: 0, active: true, startDate: "2026-09-01", createdAt: "", updatedAt: "", dirty: 0, ...extra,
 });
 const lines = (ics: string) => ics.split("\r\n");
 const events = (ics: string) => ics.split("BEGIN:VEVENT").slice(1);

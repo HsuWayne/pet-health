@@ -20,6 +20,7 @@ describe("record form helpers", () => {
     const record: PetRecord = {
       id: "r", petId: "p", type: "water", occurredAt: new Date(2026, 8, 17, 8, 5).toISOString(), note: "hi",
       photoIds: [], payload: { amountMl: 150 }, source: "manual", createdAt: "", updatedAt: "",
+      dirty: 0,
     };
     const v = initialFormValues(water, record);
     expect(v).toEqual({ occurredAt: "2026-09-17T08:05", endedAt: "", note: "hi", payload: { amountMl: 150 } });

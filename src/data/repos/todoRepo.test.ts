@@ -10,6 +10,7 @@ const def = { payloadSchema: z.object({ name: z.string().min(1), dose: z.number(
 const schedule: Schedule = {
   id: "s1", petId: "p1", recordType: "medication", title: "心絲蟲", rule: { kind: "daily", times: ["08:00"] },
   alertMinutesBefore: 0, active: true, startDate: "2026-09-01", createdAt: "", updatedAt: "",
+  dirty: 0,
 };
 const item = { key: "s1:2026-09-23:08:00", dayKey: "2026-09-23", time: "08:00" };
 

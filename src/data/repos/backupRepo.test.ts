@@ -5,7 +5,8 @@ import { petRepo } from "@/data/repos/petRepo";
 import { photoRepo } from "@/data/repos/photoRepo";
 import { recordRepo } from "@/data/repos/recordRepo";
 import { scheduleRepo } from "@/data/repos/scheduleRepo";
-import { settingsRepo } from "@/data/repos/settingsRepo";
+import { SETTING_KEYS, settingsRepo } from "@/data/repos/settingsRepo";
+import type { BackupData } from "@/domain/backup/schema";
 
 async function clearAll() {
   await Promise.all([db.pets.clear(), db.records.clear(), db.photos.clear(), db.settings.clear(), db.schedules.clear()]);
@@ -72,5 +73,27 @@ describe("backupRepo", () => {
 
     await backupRepo.replaceAll({ ...data, schedules: [{ ...data.schedules[0], title: "改" }] }, photos);
     expect((await scheduleRepo.get(s.id))?.title).toBe("改");
+  });
+
+  it("exports rows without dirty/rev and without sync settings", async () => {
+    await petRepo.create({ name: "小黑", species: "dog", sex: "unknown", chipHistory: [], anniversaries: [] });
+    await settingsRepo.set(SETTING_KEYS.syncCursor, 42);
+    await settingsRepo.set(SETTING_KEYS.account, { user: { id: "u" } });
+    await settingsRepo.set(SETTING_KEYS.currentPetId, "x");
+    const { data } = await backupRepo.exportAll();
+    expect(Object.keys(data.pets[0])).not.toContain("dirty");
+    expect(Object.keys(data.pets[0])).not.toContain("rev");
+    expect(data.settings.map((s) => s.key)).toEqual(["currentPetId"]);
+  });
+
+  it("restore marks every row dirty, drops the cursor and keeps the account cache", async () => {
+    await settingsRepo.set(SETTING_KEYS.account, { user: { id: "u" } });
+    await settingsRepo.set(SETTING_KEYS.syncCursor, 42);
+    const pet = { id: "p9", name: "還原", species: "dog", sex: "unknown", chipHistory: [], anniversaries: [], createdAt: "2026-09-01T00:00:00.000Z", updatedAt: "2026-09-01T00:00:00.000Z" };
+    await backupRepo.replaceAll({ pets: [pet], records: [], photos: [], settings: [{ key: "currentPetId", value: "p9" }], schedules: [] } as BackupData, new Map());
+    expect((await db.pets.get("p9"))?.dirty).toBe(1);
+    expect(await settingsRepo.get(SETTING_KEYS.syncCursor, 0)).toBe(0);
+    expect(await settingsRepo.get(SETTING_KEYS.account, null)).toEqual({ user: { id: "u" } });
+    expect(await settingsRepo.get(SETTING_KEYS.currentPetId, null)).toBe("p9");
   });
 });

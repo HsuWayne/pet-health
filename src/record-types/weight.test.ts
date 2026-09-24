@@ -6,6 +6,7 @@ function rec(payload: Record<string, unknown>): PetRecord {
   return {
     id: "r", petId: "p", type: "weight", occurredAt: "2026-09-17T00:00:00.000Z", photoIds: [], payload,
     source: "manual", createdAt: "", updatedAt: "",
+    dirty: 0,
   };
 }
 

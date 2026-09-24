@@ -1,8 +1,10 @@
 import { db } from "@/data/db";
 import type { Pet, PetRecord, Photo, Schedule, Setting } from "@/data/types";
 import { photoRepo } from "@/data/repos/photoRepo";
+import { SETTING_KEYS, SYNC_SETTING_KEYS } from "@/data/repos/settingsRepo";
 import type { BackupData } from "@/domain/backup/schema";
 import { referencedPhotoIds } from "@/domain/photoRefs";
+import { stripSyncFields } from "@/domain/sync/fields";
 
 // UI reads the schema version through the repo, never from @/data/db directly.
 export { SCHEMA_VERSION } from "@/data/db";
@@ -24,17 +26,17 @@ export const backupRepo = {
     for (const p of kept) photos.set(p.id, new Uint8Array(await p.blob.arrayBuffer()));
     return {
       data: {
-        pets: pets as BackupData["pets"],
-        records: records as BackupData["records"],
+        pets: pets.map(stripSyncFields) as BackupData["pets"],
+        records: records.map(stripSyncFields) as BackupData["records"],
         photos: kept.map(({ id, width, height, byteSize, createdAt }) => ({ id, width, height, byteSize, createdAt })),
-        settings: settings.map((s) => ({ key: s.key, value: s.value })),
-        schedules: schedules as BackupData["schedules"],
+        settings: settings.filter((s) => !SYNC_SETTING_KEYS.includes(s.key)).map((s) => ({ key: s.key, value: s.value })),
+        schedules: schedules.map(stripSyncFields) as BackupData["schedules"],
       },
       photos,
     };
   },
 
-  /** Atomic: clear and rewrite all five tables. Dexie rolls the whole transaction back on any error. */
+  /** Atomic: clear and rewrite all five tables. Restored rows are local changes the server has not seen. */
   async replaceAll(data: BackupData, photos: Map<string, Uint8Array>): Promise<void> {
     const photoRows: Photo[] = data.photos.map((meta) => {
       const bytes = photos.get(meta.id);
@@ -43,12 +45,14 @@ export const backupRepo = {
     });
     const settingRows: Setting[] = data.settings.map((s) => ({ key: s.key, value: s.value }));
     await db.transaction("rw", [db.pets, db.records, db.photos, db.settings, db.schedules], async () => {
+      const account = await db.settings.get(SETTING_KEYS.account);
       await Promise.all([db.pets.clear(), db.records.clear(), db.photos.clear(), db.settings.clear(), db.schedules.clear()]);
-      await db.pets.bulkAdd(data.pets as Pet[]);
-      await db.records.bulkAdd(data.records as PetRecord[]);
+      await db.pets.bulkAdd(data.pets.map((p) => ({ ...p, dirty: 1 })) as Pet[]);
+      await db.records.bulkAdd(data.records.map((r) => ({ ...r, dirty: 1 })) as PetRecord[]);
       await db.photos.bulkAdd(photoRows);
-      await db.settings.bulkPut(settingRows);
-      await db.schedules.bulkAdd(data.schedules as Schedule[]);
+      await db.settings.bulkPut(settingRows.filter((s) => !SYNC_SETTING_KEYS.includes(s.key)));
+      if (account) await db.settings.put(account);
+      await db.schedules.bulkAdd(data.schedules.map((s) => ({ ...s, dirty: 1 })) as Schedule[]);
     });
   },
 };

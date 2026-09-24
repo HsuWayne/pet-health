@@ -51,4 +51,14 @@ describe("petRepo", () => {
     expect(after?.neutered).toBe(true);
     expect(after!.updatedAt > pet.updatedAt).toBe(true);
   });
+
+  it("marks the row dirty on create, update, archive and unarchive", async () => {
+    const pet = await petRepo.create({ name: "小黑", species: "dog", sex: "unknown", chipHistory: [], anniversaries: [] });
+    expect(pet.dirty).toBe(1);
+    for (const op of [() => petRepo.update(pet.id, { name: "黑黑" }), () => petRepo.archive(pet.id), () => petRepo.unarchive(pet.id)]) {
+      await db.pets.update(pet.id, { dirty: 0 });
+      await op();
+      expect((await db.pets.get(pet.id))?.dirty).toBe(1);
+    }
+  });
 });

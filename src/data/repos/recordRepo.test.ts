@@ -98,4 +98,15 @@ describe("recordRepo", () => {
     expect(list.map((r) => r.id)).toEqual([a.id]);
     expect(await recordRepo.listByOccurrenceKeys([])).toEqual([]);
   });
+
+  it("marks the row dirty on add, update and softDelete", async () => {
+    const r = await recordRepo.add(rec("p1", "2026-09-17T01:00:00.000Z"));
+    expect(r.dirty).toBe(1);
+    await db.records.update(r.id, { dirty: 0 });
+    await recordRepo.update(r.id, { note: "x" });
+    expect((await db.records.get(r.id))?.dirty).toBe(1);
+    await db.records.update(r.id, { dirty: 0 });
+    await recordRepo.softDelete(r.id);
+    expect((await db.records.get(r.id))?.dirty).toBe(1);
+  });
 });

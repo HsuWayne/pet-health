@@ -37,6 +37,7 @@ describe("pet form mapping", () => {
       chip: { number: "1", registeredAt: "2020-04-05" }, mother: { litterNo: 3 },
       anniversaries: [{ id: "a", name: "x", icon: "Cake", date: "2021-01-01", remind: false }], chipHistory: [],
       createdAt: "", updatedAt: "",
+      dirty: 0,
     };
     const values = toFormValues(pet);
     expect(petFormSchema.safeParse(values).success).toBe(true);

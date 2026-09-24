@@ -44,4 +44,15 @@ describe("scheduleRepo", () => {
     expect(row).not.toHaveProperty("payloadTemplate");
     expect(row!.updatedAt > s.updatedAt || row!.updatedAt === s.updatedAt).toBe(true);
   });
+
+  it("marks the row dirty on add, update and softDelete", async () => {
+    const s = await scheduleRepo.add(sched("p1"));
+    expect(s.dirty).toBe(1);
+    await db.schedules.update(s.id, { dirty: 0 });
+    await scheduleRepo.update(s.id, { title: "新" });
+    expect((await db.schedules.get(s.id))?.dirty).toBe(1);
+    await db.schedules.update(s.id, { dirty: 0 });
+    await scheduleRepo.softDelete(s.id);
+    expect((await db.schedules.get(s.id))?.dirty).toBe(1);
+  });
 });

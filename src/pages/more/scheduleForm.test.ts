@@ -57,7 +57,7 @@ describe("toNewSchedule / toSchedulePatch", () => {
 
 describe("toFormValues", () => {
   it("round-trips a weekly schedule and falls back for an unknown alert value", () => {
-    const s: Schedule = { id: "s", petId: "p1", recordType: "medication", title: "藥", rule: { kind: "weekly", weekdays: [1, 4], time: "20:00" }, alertMinutesBefore: 15, active: false, startDate: "2026-09-01", endDate: "2026-12-31", createdAt: "", updatedAt: "" };
+    const s: Schedule = { id: "s", petId: "p1", recordType: "medication", title: "藥", rule: { kind: "weekly", weekdays: [1, 4], time: "20:00" }, alertMinutesBefore: 15, active: false, startDate: "2026-09-01", endDate: "2026-12-31", createdAt: "", updatedAt: "", dirty: 0 };
     const v = toFormValues(s);
     expect(v.kind).toBe("weekly");
     expect(v.weekdays).toEqual(["1", "4"]);

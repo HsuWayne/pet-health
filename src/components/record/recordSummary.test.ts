@@ -3,7 +3,7 @@ import type { PetRecord } from "@/data/types";
 import type { RecordTypeDef } from "@/record-types";
 import { summaryText } from "./recordSummary";
 
-const record: PetRecord = { id: "r", petId: "p", type: "x", occurredAt: "2026-09-23T00:00:00.000Z", photoIds: [], payload: {}, source: "manual", createdAt: "", updatedAt: "" };
+const record: PetRecord = { id: "r", petId: "p", type: "x", occurredAt: "2026-09-23T00:00:00.000Z", photoIds: [], payload: {}, source: "manual", createdAt: "", updatedAt: "", dirty: 0 };
 
 describe("summaryText", () => {
   it("returns the type code when the type is unknown", () => {

@@ -8,8 +8,8 @@ export class AppDB extends Dexie {
   photos!: EntityTable<Photo, "id">;
   schedules!: EntityTable<Schedule, "id">;
 
-  constructor() {
-    super("pet-health");
+  constructor(name = "pet-health") {
+    super(name);
     this.version(1).stores({
       settings: "key",
     });
@@ -36,8 +36,21 @@ export class AppDB extends Dexie {
       photos: "id",
       schedules: "id, petId, updatedAt",
     });
+    // M3: dirty/rev per row for sync. dirty is 0|1 (numbers index fine; booleans do not).
+    this.version(5)
+      .stores({
+        settings: "key",
+        pets: "id, archivedAt, updatedAt, dirty",
+        records: "id, petId, occurredAt, [petId+occurredAt], [petId+type+occurredAt], &occurrenceKey, dirty",
+        photos: "id",
+        schedules: "id, petId, updatedAt, dirty",
+      })
+      .upgrade(async (tx) => {
+        // Everything that exists before sync is a local change the server has never seen.
+        for (const name of ["pets", "records", "schedules"]) await tx.table(name).toCollection().modify({ dirty: 1 });
+      });
   }
 }
 
 export const db = new AppDB();
-export const SCHEMA_VERSION = 4;
+export const SCHEMA_VERSION = 5;

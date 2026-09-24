@@ -10,18 +10,18 @@ function alive(r: PetRecord): boolean {
 export const recordRepo = {
   async add(input: NewRecord): Promise<PetRecord> {
     const now = nowIso();
-    const record: PetRecord = { ...input, id: crypto.randomUUID(), createdAt: now, updatedAt: now };
+    const record: PetRecord = { ...input, id: crypto.randomUUID(), createdAt: now, updatedAt: now, dirty: 1 };
     await db.records.add(record);
     return record;
   },
   async update(id: string, patch: Partial<NewRecord>): Promise<void> {
-    await db.records.update(id, { ...patch, updatedAt: nowIso() });
+    await db.records.update(id, { ...patch, updatedAt: nowIso(), dirty: 1 });
   },
   async softDelete(id: string): Promise<void> {
     const now = nowIso();
     // Release the &occurrenceKey unique index (Dexie deletes a key set to undefined),
     // otherwise the same schedule occurrence could never be recorded again.
-    await db.records.update(id, { deletedAt: now, updatedAt: now, occurrenceKey: undefined });
+    await db.records.update(id, { deletedAt: now, updatedAt: now, occurrenceKey: undefined, dirty: 1 });
   },
   get(id: string): Promise<PetRecord | undefined> {
     return db.records.get(id);

@@ -4,7 +4,7 @@ import { occurrenceIso, occurrenceKey, occurrencesOn } from "@/domain/schedule/o
 import { dayKey, timeLabel } from "@/domain/time";
 
 function sched(rule: ScheduleRule, extra: Partial<Schedule> = {}): Schedule {
-  return { id: "s1", petId: "p1", recordType: "medication", title: "藥", rule, alertMinutesBefore: 0, active: true, startDate: "2026-09-01", createdAt: "", updatedAt: "", ...extra };
+  return { id: "s1", petId: "p1", recordType: "medication", title: "藥", rule, alertMinutesBefore: 0, active: true, startDate: "2026-09-01", createdAt: "", updatedAt: "", dirty: 0, ...extra };
 }
 
 describe("occurrencesOn", () => {

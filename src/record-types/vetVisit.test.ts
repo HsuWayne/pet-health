@@ -3,7 +3,7 @@ import type { PetRecord } from "@/data/types";
 import { vetVisitType } from "@/record-types/vetVisit";
 
 function rec(payload: Record<string, unknown>): PetRecord {
-  return { id: "r", petId: "p", type: "vet_visit", occurredAt: "2026-09-17T00:00:00.000Z", photoIds: [], payload, source: "manual", createdAt: "", updatedAt: "" };
+  return { id: "r", petId: "p", type: "vet_visit", occurredAt: "2026-09-17T00:00:00.000Z", photoIds: [], payload, source: "manual", createdAt: "", updatedAt: "", dirty: 0 };
 }
 
 describe("vet_visit type", () => {

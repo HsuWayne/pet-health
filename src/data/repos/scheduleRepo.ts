@@ -17,17 +17,17 @@ async function rows(petId: string | null): Promise<Schedule[]> {
 export const scheduleRepo = {
   async add(input: NewSchedule): Promise<Schedule> {
     const now = nowIso();
-    const schedule: Schedule = { ...input, id: crypto.randomUUID(), createdAt: now, updatedAt: now };
+    const schedule: Schedule = { ...input, id: crypto.randomUUID(), createdAt: now, updatedAt: now, dirty: 1 };
     await db.schedules.add(schedule);
     return schedule;
   },
   /** Keys set to undefined are removed from the row (Dexie update semantics). */
   async update(id: string, patch: Partial<NewSchedule>): Promise<void> {
-    await db.schedules.update(id, { ...patch, updatedAt: nowIso() });
+    await db.schedules.update(id, { ...patch, updatedAt: nowIso(), dirty: 1 });
   },
   async softDelete(id: string): Promise<void> {
     const now = nowIso();
-    await db.schedules.update(id, { deletedAt: now, updatedAt: now });
+    await db.schedules.update(id, { deletedAt: now, updatedAt: now, dirty: 1 });
   },
   get(id: string): Promise<Schedule | undefined> {
     return db.schedules.get(id);

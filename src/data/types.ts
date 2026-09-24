@@ -1,3 +1,6 @@
+/** 1 = changed locally since the last successful push. rev = the server's revision of this row. */
+export type Dirty = 0 | 1;
+
 export interface Setting {
   key: string;
   value: unknown;
@@ -61,9 +64,11 @@ export interface Pet {
   createdAt: string;
   updatedAt: string;
   deletedAt?: string;
+  dirty: Dirty;
+  rev?: number;
 }
 
-export type NewPet = Omit<Pet, "id" | "createdAt" | "updatedAt" | "deletedAt">;
+export type NewPet = Omit<Pet, "id" | "createdAt" | "updatedAt" | "deletedAt" | "dirty" | "rev">;
 
 export type RecordSource = "manual" | "todo" | "import";
 
@@ -82,9 +87,11 @@ export interface PetRecord {
   createdAt: string;
   updatedAt: string;
   deletedAt?: string;
+  dirty: Dirty;
+  rev?: number;
 }
 
-export type NewRecord = Omit<PetRecord, "id" | "createdAt" | "updatedAt" | "deletedAt">;
+export type NewRecord = Omit<PetRecord, "id" | "createdAt" | "updatedAt" | "deletedAt" | "dirty" | "rev">;
 
 export interface Photo {
   id: string;
@@ -120,6 +127,8 @@ export interface Schedule {
   createdAt: string;
   updatedAt: string;
   deletedAt?: string;
+  dirty: Dirty;
+  rev?: number;
 }
 
-export type NewSchedule = Omit<Schedule, "id" | "createdAt" | "updatedAt" | "deletedAt">;
+export type NewSchedule = Omit<Schedule, "id" | "createdAt" | "updatedAt" | "deletedAt" | "dirty" | "rev">;
