@@ -80,7 +80,8 @@ function scheduleEvents(s: Schedule, pet: Pet): IcsEvent[] {
   if (!s.active) return [];
   if (s.endDate && s.endDate < s.startDate) return [];
   const until = s.endDate ? `;UNTIL=${compactDay(s.endDate)}T235959` : "";
-  const alarm = s.alertMinutesBefore > 0 ? `-PT${s.alertMinutesBefore}M` : undefined;
+  // 0 ("不提前") still alarms, at the event time: iOS shows nothing for an event without a VALARM.
+  const alarm = `-PT${s.alertMinutesBefore}M`;
   const base = { summary: `${pet.name}:${s.title}`, alarm, timed: true };
   const uid = `${s.id}@pet-health`;
   const r = s.rule;

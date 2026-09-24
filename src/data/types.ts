@@ -112,7 +112,7 @@ export interface Schedule {
   recordType: string;
   title: string;
   rule: ScheduleRule;
-  alertMinutesBefore: number; // 0 = no alarm in the exported calendar
+  alertMinutesBefore: number; // minutes before the event the calendar alarm fires; 0 = at the event time
   payloadTemplate?: Record<string, unknown>; // overlaid on the type's defaultPayload when a todo is ticked
   active: boolean;
   startDate: string; // YYYY-MM-DD

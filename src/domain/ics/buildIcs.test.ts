@@ -44,7 +44,8 @@ describe("buildIcs", () => {
     expect(ics).toContain("UID:s1@pet-health\r\n");
     expect(ics).toContain("DTSTART:20260924T200000\r\n");
     expect(ics).toContain("RRULE:FREQ=WEEKLY;BYDAY=MO,TH\r\n");
-    expect(ics).not.toContain("VALARM");
+    // alertMinutesBefore 0 = alarm at the event time, never a silent event
+    expect(ics).toContain("BEGIN:VALARM\r\nACTION:DISPLAY\r\nDESCRIPTION:小黑:心絲蟲藥\r\nTRIGGER:-PT0M\r\nEND:VALARM\r\n");
   });
 
   it("monthly: plain BYMONTHDAY up to 28, clamp expression above", () => {
