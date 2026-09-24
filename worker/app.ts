@@ -5,19 +5,11 @@ import { clearSessionCookie, deleteSession, loadAccount, requireSession } from "
 import type { AppEnv } from "./env";
 import { invitePublicRoutes } from "./households/invites";
 import { householdRoutes } from "./households/routes";
+import { icsResponse } from "./ics/response";
+import { icsRoutes } from "./ics/routes";
 import { syncRoutes } from "./sync/routes";
 
 export type App = Hono<AppEnv>;
-
-const ICS_HEADERS = {
-  "Content-Type": "text/calendar; charset=utf-8",
-  "Content-Disposition": 'inline; filename="pet-health.ics"',
-  "Cache-Control": "no-store",
-};
-
-export function icsResponse(ics: string): Response {
-  return new Response(ics, { headers: ICS_HEADERS });
-}
 
 export function createApp(): App {
   const app = new Hono<AppEnv>();
@@ -45,6 +37,7 @@ export function createApp(): App {
       return c.text("bad d", 400);
     }
   });
+  app.route("/ics", icsRoutes);
 
   app.notFound((c) => (c.req.path.startsWith("/api/") ? c.json({ error: "not_found" }, 404) : c.env.ASSETS.fetch(c.req.raw)));
   app.onError((err, c) => {
