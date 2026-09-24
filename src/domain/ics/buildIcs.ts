@@ -135,7 +135,7 @@ function eventLines(e: IcsEvent, stamp: string): string[] {
 }
 
 /** All active schedules of the given pets plus their anniversaries, as one iCalendar file. */
-export function buildIcs(input: { schedules: Schedule[]; pets: Pet[]; now: Date }): string {
+export function buildIcs(input: { schedules: Schedule[]; pets: Pet[]; now: Date; calendarName?: string }): string {
   const petById = new Map(input.pets.map((p) => [p.id, p]));
   const stamp = utcStamp(input.now);
   const events: IcsEvent[] = [];
@@ -144,7 +144,10 @@ export function buildIcs(input: { schedules: Schedule[]; pets: Pet[]; now: Date 
     if (pet) events.push(...scheduleEvents(s, pet));
   }
   for (const pet of input.pets) events.push(...anniversaryEvents(pet));
-  const lines = ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//pet-health//zh-TW", "CALSCALE:GREGORIAN", ...events.flatMap((e) => eventLines(e, stamp)), "END:VCALENDAR"];
+  // X-WR-CALNAME is what Calendar shows as the subscription's name.
+  const header = ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//pet-health//zh-TW", "CALSCALE:GREGORIAN"];
+  if (input.calendarName) header.push(`X-WR-CALNAME:${escapeText(input.calendarName)}`);
+  const lines = [...header, ...events.flatMap((e) => eventLines(e, stamp)), "END:VCALENDAR"];
   return lines.map(foldLine).join(CRLF) + CRLF;
 }
 

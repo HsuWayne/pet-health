@@ -214,7 +214,7 @@ Props:`days: string[]`、`selection: string`(pet id 或 `ALL_PETS`)、`showOverd
 
 **列表頁**:
 
-- 頂部卡片「匯出行事曆(.ics)」:ChoiceChips 選「目前寵物 / 全部寵物」(只有一隻時不顯示 chips),按鈕呼叫 `buildIcs` → `new File([text], "pet-health-YYYY-MM-DD.ics", { type: "text/calendar" })` → `shareOrDownload`。卡片內固定文案:「修改排程後需重新匯出;舊事件請在行事曆中自行刪除。建議為寵物建立專用行事曆,方便日後整個清掉重匯。」沒有 active 排程時按鈕停用。
+- 頂部卡片「加入行事曆(訂閱)」:ChoiceChips 選「目前寵物 / 全部寵物」(只有一隻時不顯示 chips),按鈕呼叫 `buildIcs`(帶 `calendarName`)→ `subscriptionUrls(ics, host)` → `openWebcal(webcal://host/ics?d=<base64url>)`;Worker 的 `/ics` 路由回傳 `text/calendar`。可收合區塊「Google 日曆或電腦上使用」放 https 訂閱網址(唯讀輸入框 `aria-label="訂閱網址"`)與「複製訂閱網址」。固定文案:「修改排程後要重新加入:先在行事曆 App 取消訂閱舊的,再按一次「加入行事曆」。」網址超過 14,000 字元時顯示警告並停用按鈕;沒有 active 排程時按鈕停用。(2026-09-24 改版:iOS 分享面板沒有行事曆目標,Web Share 方案作廢;實測 webcal 在 Safari 與主畫面模式皆可。)
 - 排程列表依寵物分組,每列:標題、規則摘要(「每天 08:00、18:00」「每週一、四 20:00」「每月 15 日 09:00」「每 30 天 09:00」「2026-10-03 10:30」)、型別類別色點;停用的列淡化並標「已停用」。點列進編輯。
 - 空狀態:EmptyState「還沒有提醒」+「新增提醒」。
 - FAB 或頂部按鈕「新增」。

@@ -18,6 +18,11 @@ describe("buildIcs", () => {
     expect(icsFileName(new Date(2026, 8, 23, 9))).toBe("pet-health-2026-09-23.ics");
   });
 
+  it("names the calendar when asked, escaping the text", () => {
+    expect(buildIcs({ schedules: [], pets: [], now })).not.toContain("X-WR-CALNAME");
+    expect(buildIcs({ schedules: [], pets: [], now, calendarName: "小黑 提醒; 家" })).toContain("CALSCALE:GREGORIAN\r\nX-WR-CALNAME:小黑 提醒\\; 家\r\n");
+  });
+
   it("daily: one VEVENT per time with an alarm", () => {
     const ics = buildIcs({ schedules: [sched({ rule: { kind: "daily", times: ["18:00", "08:00"] }, alertMinutesBefore: 10 })], pets: [pet], now });
     const ev = events(ics);

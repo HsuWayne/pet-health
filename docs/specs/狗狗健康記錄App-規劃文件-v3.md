@@ -388,15 +388,15 @@ Dexie 的 `version(n).stores()` 管 schema 版本;每次改表都加一個版本
 
 首頁與日曆頁頂部的 checkbox 清單,加上 icon 角標顯示未完成數。只要每天會打開 App 一次,這層就夠用。
 
-### 7.2 第二層:匯出到行事曆(必做,取代本機通知;iOS 與 Google 皆可)
+### 7.2 第二層:訂閱到行事曆(必做,取代本機通知;iOS 與 Google 皆可)
 
-- 「提醒設定」頁提供**「匯出行事曆檔(.ics)」**按鈕,把所有 active 排程產生成一個 `.ics` 檔,經 Web Share 交給行事曆 App。`.ics` 是 iOS 行事曆與 Google 日曆共通的標準格式,不需要 Google API 或 OAuth。
-- **進 iOS 行事曆**:分享面板選「行事曆」,選要加入的行事曆(建議先建一個「寵物」專用行事曆)。
-- **進 Google 日曆**:兩條路。(a)iPhone 設定裡已加入 Google 帳號時,上一步選行事曆時直接選 Google 帳號下的行事曆,事件會同步到 Google;(b)把 `.ics` 存到檔案,在電腦版 Google 日曆「設定 → 匯入」上傳。Google 日曆手機 App 本身不支援直接匯入 `.ics`。
-- 五種規則對應 iCalendar:daily 多時段 → 每個時段一個 VEVENT 加 `RRULE:FREQ=DAILY`;weekly → `FREQ=WEEKLY;BYDAY=`;monthly → `FREQ=MONTHLY;BYMONTHDAY=`;interval → `FREQ=DAILY;INTERVAL=N`;once → 單一 VEVENT。每個 VEVENT 帶 `VALARM`(提前 `alertMinutesBefore` 分鐘)。
-- 每個 VEVENT 的 `UID` 固定為 `${scheduleId}@pet-health`,`SUMMARY` 為「寵物名:排程標題」,`DESCRIPTION` 放一行「打開寵物健康記錄打勾完成」。
-- 匯出可選「全部寵物」或單一寵物;建議一隻寵物一個專用行事曆,日後要清掉重匯只需刪那個行事曆。
-- **限制要寫在畫面上**:排程修改後需重新匯出,舊事件要自己刪;iOS 行事曆與 Google 日曆匯入同 UID 的行為皆不保證覆蓋(待實測,見第 13 章)。
+- 「提醒設定」頁提供**「加入行事曆」**按鈕:App 把所有 active 排程做成 iCalendar 文字,開啟 `webcal://<host>/ics?d=<base64url>`,iOS 直接跳出「訂閱行事曆」畫面(Safari 與主畫面 Web App 皆可,2026-09-24 實測);Worker 的 `/ics` 路由把網址內的內容以 `text/calendar` 回傳。分享面板不可行:iOS 的分享面板沒有「行事曆」目標(同日實測)。
+- **進 Google 日曆**:同頁提供 https 版本的訂閱網址與「複製訂閱網址」,在電腦版 Google 日曆「設定 → 新增日曆 → 從網址新增」貼上。
+- 五種規則對應 iCalendar:daily 多時段 → 每個時段一個 VEVENT 加 `RRULE:FREQ=DAILY`;weekly → `FREQ=WEEKLY;BYDAY=`;monthly → `FREQ=MONTHLY;BYMONTHDAY=`(29–31 日用 `BYMONTHDAY=n,-1;BYSETPOS=1` 順延月底);interval → `FREQ=DAILY;INTERVAL=N`;once → 單一 VEVENT。每個 VEVENT 帶 `VALARM`(提前 `alertMinutesBefore` 分鐘)。生日、到家日、紀念日為每年重複的全日事件。
+- `UID` 固定為 `${scheduleId}@pet-health`(daily 多時段為 `${scheduleId}-${i}@pet-health`),`SUMMARY` 為「寵物名:排程標題」,`X-WR-CALNAME` 為訂閱名稱(單一寵物「寵物名 提醒」,全部「寵物健康記錄」)。
+- 匯出可選「全部寵物」或單一寵物。
+- **M2 的限制要寫在畫面上**:網址內含全部內容,修改排程後要重新加入,先在行事曆 App 取消訂閱舊的再按一次;網址有長度上限(約 14,000 字元,二三十個排程),超過時提示改用單一寵物。
+- **M3 必做:固定訂閱網址**。有伺服器與同步後,改為 `/ics/<家庭訂閱代碼>` 這種固定網址,由 Worker 從 D1 即時產生;行事曆的訂閱會自動跟著排程更新,不必再取消重訂。代碼要夠長、可撤銷重發(在「提醒設定」提供「重設訂閱網址」)。
 
 ### 7.3 第三層:Web Push 推播(選配,第 16 章伺服器就位之後)
 
@@ -494,6 +494,7 @@ pet-health-backup-2026-09-17.zip
 - 同步:dirty 追蹤、push / pull、`rev` 游標、last-writer-wins、`occurrenceKey` 伺服器端去重;照片上傳與下載佇列
 - 同步狀態指示(已同步 / 待上傳 N 筆 / 離線);登入頁;隱私說明頁
 - 既有本機資料的首次上傳(把 M1 到 M2 累積的資料整批 push)
+- **固定訂閱網址(必做)**:`/ics/<家庭訂閱代碼>` 由 Worker 從 D1 即時產生行事曆,訂閱自動更新;代碼可撤銷重發(第 7.2 章)
 
 驗收:兩支手機(或一支手機加一個桌面瀏覽器)登入同一家庭,互相看得到對方的紀錄與待辦打勾;飛航模式下記錄 5 筆,恢復連線後 30 秒內出現在另一端;用邀請連結讓另一個 Google 帳號建立自己的家庭,兩個家庭互不可見(S5)。
 

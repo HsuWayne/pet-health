@@ -1,5 +1,5 @@
 import { useLiveQuery } from "dexie-react-hooks";
-import { BellRing, CalendarPlus, ChevronRight, LoaderCircle, Plus } from "lucide-react";
+import { BellRing, CalendarPlus, ChevronRight, Copy, Plus } from "lucide-react";
 import { useState } from "react";
 import { Link } from "react-router";
 import { toast } from "sonner";
@@ -8,13 +8,14 @@ import { CategoryDot } from "@/components/CategoryDot";
 import { EmptyState } from "@/components/EmptyState";
 import { ChoiceChips } from "@/components/form/ChoiceChips";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 import { scheduleRepo } from "@/data/repos/scheduleRepo";
 import type { Schedule } from "@/data/types";
-import { buildIcs, icsFileName } from "@/domain/ics/buildIcs";
+import { buildIcs } from "@/domain/ics/buildIcs";
+import { subscriptionUrls } from "@/domain/ics/subscription";
 import { ruleText } from "@/domain/schedule/ruleText";
 import { useCurrentPet } from "@/hooks/usePets";
-import { navigateIcsDataUrl, openIcsBlobUrl, openIcsDataUrl, openWebcalSubscription } from "@/platform/calendarOpen";
-import { shareOrDownload } from "@/platform/share";
+import { copyText, openWebcal } from "@/platform/calendarOpen";
 import { getRecordType } from "@/record-types";
 
 type Scope = "current" | "all";
@@ -47,7 +48,6 @@ export default function SchedulesPage() {
   const { pets, pet, loading } = useCurrentPet();
   const schedules = useLiveQuery(() => scheduleRepo.listAll(null), []);
   const [scope, setScope] = useState<Scope>("current");
-  const [exporting, setExporting] = useState(false);
 
   if (loading || schedules === undefined) return <TopBar title="提醒設定" back />;
 
@@ -57,22 +57,15 @@ export default function SchedulesPage() {
   const exportable = schedules.filter((s) => s.active && scopePets.some((p) => p.id === s.petId));
   const visible = schedules.filter((s) => pets.some((p) => p.id === s.petId));
 
-  const icsText = () => buildIcs({ schedules: exportable, pets: scopePets, now: new Date() });
+  // The subscription URL carries the whole calendar, so it is rebuilt from the current scope on every render.
+  const calendarName = effectiveScope === "all" || !pet ? "寵物健康記錄" : `${pet.name} 提醒`;
+  const urls = exportable.length > 0 ? subscriptionUrls(buildIcs({ schedules: exportable, pets: scopePets, now: new Date(), calendarName }), window.location.host) : null;
+  const canSubscribe = urls !== null && !urls.tooLong;
 
-  async function exportIcs() {
-    setExporting(true);
-    try {
-      const now = new Date();
-      const file = new File([buildIcs({ schedules: exportable, pets: scopePets, now })], icsFileName(now), { type: "text/calendar" });
-      const outcome = await shareOrDownload(file);
-      if (outcome === "shared") toast.success("已交給分享面板,請選「行事曆」");
-      else if (outcome === "downloaded") toast.success("已下載行事曆檔");
-    } catch (err) {
-      console.error(err);
-      toast.error("匯出失敗");
-    } finally {
-      setExporting(false);
-    }
+  async function copyUrl() {
+    if (!urls) return;
+    if (await copyText(urls.https)) toast.success("已複製訂閱網址");
+    else toast.error("無法複製,請長按網址欄選取");
   }
 
   const addLink = (
@@ -87,7 +80,7 @@ export default function SchedulesPage() {
       <main className="space-y-5 px-4">
         {pets.length > 0 && (
           <section className="space-y-3 rounded-card bg-card p-4 shadow-card">
-            <h2 className="font-heading text-base">匯出行事曆(.ics)</h2>
+            <h2 className="font-heading text-base">加入行事曆(訂閱)</h2>
             {pets.length > 1 && pet && (
               <ChoiceChips
                 ariaLabel="匯出範圍"
@@ -99,32 +92,28 @@ export default function SchedulesPage() {
                 onChange={(v) => v && setScope(v)}
               />
             )}
-            <p className="text-sm text-muted-foreground">iPhone 上會開啟分享面板,選「行事曆」加入;建議先為寵物建立一個專用行事曆,之後要清掉重匯,刪掉那個行事曆即可。</p>
-            <p className="text-sm text-muted-foreground">修改排程後需重新匯出;舊事件請在行事曆中自行刪除。</p>
-            <Button className="h-12 w-full rounded-pill text-base font-semibold" disabled={exporting || exportable.length === 0} onClick={exportIcs}>
-              {exporting ? <LoaderCircle size={18} className="animate-spin" aria-hidden="true" /> : <CalendarPlus size={18} aria-hidden="true" />}
-              匯出行事曆
+            <p className="text-sm text-muted-foreground">按下後 iPhone 會跳出訂閱畫面,確認即可;行事曆會照現在的排程建立事件並提前提醒。</p>
+            <p className="text-sm text-muted-foreground">修改排程後要重新加入:先在行事曆 App 取消訂閱舊的,再按一次「加入行事曆」。</p>
+            {urls?.tooLong && (
+              <p role="alert" className="text-sm text-destructive">
+                提醒太多,網址超過長度限制;請改用單一寵物加入。
+              </p>
+            )}
+            <Button className="h-12 w-full rounded-pill text-base font-semibold" disabled={!canSubscribe} onClick={() => urls && openWebcal(urls.webcal)}>
+              <CalendarPlus size={18} aria-hidden="true" />
+              加入行事曆
             </Button>
-          </section>
-        )}
-
-        {/* SPIKE: which hand-off opens iOS Calendar from a home-screen web app? Remove after the test. */}
-        {exportable.length > 0 && (
-          <section className="space-y-2 rounded-card border border-border bg-card p-4 shadow-card">
-            <h2 className="font-heading text-base">實驗:直接開啟行事曆</h2>
-            <p className="text-xs text-muted-foreground">每個按鈕各試一次,記下哪個跳出行事曆。</p>
-            <Button variant="outline" className="h-11 w-full rounded-pill" onClick={() => { if (!openIcsDataUrl(icsText())) toast.error("A1:視窗被擋"); }}>
-              A1 新視窗 data URL
-            </Button>
-            <Button variant="outline" className="h-11 w-full rounded-pill" onClick={() => { if (!openIcsBlobUrl(icsText())) toast.error("A2:視窗被擋"); }}>
-              A2 新視窗 blob URL
-            </Button>
-            <Button variant="outline" className="h-11 w-full rounded-pill" onClick={() => navigateIcsDataUrl(icsText())}>
-              A3 本頁跳轉 data URL
-            </Button>
-            <Button variant="outline" className="h-11 w-full rounded-pill" onClick={() => openWebcalSubscription(icsText())}>
-              B webcal 訂閱
-            </Button>
+            <details className="rounded-control bg-muted/50 p-3">
+              <summary className="min-h-11 cursor-pointer list-none text-sm font-semibold leading-11">Google 日曆或電腦上使用</summary>
+              <p className="mb-2 text-xs text-muted-foreground">在電腦版 Google 日曆選「設定 → 新增日曆 → 從網址新增」貼上這個網址。</p>
+              <div className="flex gap-2">
+                <Input aria-label="訂閱網址" readOnly value={urls?.https ?? ""} className="h-11 min-w-0 flex-1 text-xs" onFocus={(e) => e.currentTarget.select()} />
+                <Button type="button" variant="outline" className="h-11 shrink-0 rounded-pill" disabled={!canSubscribe} onClick={copyUrl}>
+                  <Copy size={16} aria-hidden="true" />
+                  複製訂閱網址
+                </Button>
+              </div>
+            </details>
           </section>
         )}
 

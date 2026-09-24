@@ -22,3 +22,4 @@ Vite 8、React 19、TypeScript 5、Tailwind v4(`@theme` token 在 `src/styles/to
 - 備份格式與驗證在 `src/domain/backup/`,任何資料表欄位變動要同步改 `schema.ts` 並加一個 Dexie `version()`。
 - 待辦不落地:排程用 `src/domain/schedule/occurrences.ts` 展開,`src/domain/todo/buildTodos.ts` 組成清單;打勾狀態只看 `records.occurrenceKey`,UI 一律經 `src/hooks/useTodos`。
 - IndexedDB 不能用 boolean 當索引(`schedules.active` 在 JS 端過濾);ICS 產生器在 `src/domain/ics/`,不加相依。
+- Worker 程式在 `worker/index.ts`(目前只有 `/ics` 回聲路由,其餘交給 Static Assets);Worker 只能以相對路徑引用 `src/domain/` 的純函式。行事曆走 `webcal://` 訂閱(`src/domain/ics/subscription.ts`),不走分享面板。

@@ -1,4 +1,3 @@
-import { readFileSync } from "node:fs";
 import { expect, test, type Page } from "@playwright/test";
 
 async function createPet(page: Page, name: string, species: "狗" | "貓" = "狗") {
@@ -112,13 +111,17 @@ test("weekly needs a weekday; the schedule can be edited and deleted", async ({ 
   await expect(page.getByText("還沒有提醒")).toBeVisible();
 });
 
-test("exports an .ics file with the schedule", async ({ page }) => {
+test("builds a calendar subscription URL for the schedule", async ({ page }) => {
   await createPet(page, "小黑");
   await createSchedule(page, "心絲蟲藥");
-  const [download] = await Promise.all([page.waitForEvent("download"), page.getByRole("button", { name: "匯出行事曆" }).click()]);
-  expect(download.suggestedFilename()).toMatch(/^pet-health-\d{4}-\d{2}-\d{2}\.ics$/);
-  const text = readFileSync((await download.path())!, "utf8");
+  await expect(page.getByRole("button", { name: "加入行事曆" })).toBeEnabled();
+  await page.getByText("Google 日曆或電腦上使用").click();
+  const url = await page.getByRole("textbox", { name: "訂閱網址" }).inputValue();
+  expect(url).toMatch(/^https:\/\/[^/]+\/ics\?d=[A-Za-z0-9_-]+$/);
+  const encoded = url.split("d=")[1].replace(/-/g, "+").replace(/_/g, "/");
+  const text = Buffer.from(encoded, "base64").toString("utf8");
   expect(text).toContain("BEGIN:VCALENDAR");
+  expect(text).toContain("X-WR-CALNAME:小黑 提醒");
   expect(text).toContain("RRULE:FREQ=DAILY");
   expect(text).toContain("SUMMARY:小黑:心絲蟲藥");
   expect(text).toContain("@pet-health");

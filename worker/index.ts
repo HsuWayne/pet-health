@@ -1,18 +1,12 @@
 // Cloudflare Worker in front of the static assets.
-// SPIKE: `/ics?d=<base64url ics>` echoes the calendar back as text/calendar so
-// `webcal://` subscriptions and direct opens have a real URL to point at.
-// Stateless: the whole file travels in the query string.
+// `/ics?d=<base64url ics>` echoes the calendar back as text/calendar so a
+// `webcal://` subscription (iOS Calendar) or an https feed (Google Calendar)
+// has a real URL to fetch. Stateless: the whole file travels in the query string.
+// M3 replaces this with a fixed per-household feed that updates by itself.
+import { decodeBase64Url } from "../src/domain/ics/base64url";
 
 interface Env {
   ASSETS: { fetch(request: Request): Promise<Response> };
-}
-
-function fromBase64Url(s: string): Uint8Array {
-  const b64 = s.replace(/-/g, "+").replace(/_/g, "/") + "=".repeat((4 - (s.length % 4)) % 4);
-  const bin = atob(b64);
-  const bytes = new Uint8Array(bin.length);
-  for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
-  return bytes;
 }
 
 export default {
@@ -21,13 +15,13 @@ export default {
     if (url.pathname === "/ics") {
       const d = url.searchParams.get("d");
       if (!d) return new Response("missing d", { status: 400 });
-      let bytes: Uint8Array;
+      let ics: string;
       try {
-        bytes = fromBase64Url(d);
+        ics = decodeBase64Url(d);
       } catch {
         return new Response("bad d", { status: 400 });
       }
-      return new Response(new TextDecoder().decode(bytes), {
+      return new Response(ics, {
         headers: {
           "Content-Type": "text/calendar; charset=utf-8",
           "Content-Disposition": 'inline; filename="pet-health.ics"',
