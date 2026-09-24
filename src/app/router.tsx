@@ -1,6 +1,7 @@
 import { lazy, Suspense } from "react";
 import { createBrowserRouter, Outlet } from "react-router";
 import { AppShell } from "./AppShell";
+import { SyncBoot } from "./SyncBoot";
 import HomePage from "@/pages/HomePage";
 import CalendarPage from "@/pages/CalendarPage";
 import ReportPage from "@/pages/ReportPage";
@@ -26,27 +27,32 @@ function LazyOutlet() {
 
 export const router = createBrowserRouter([
   {
-    path: "/",
-    element: <AppShell />,
+    element: <SyncBoot />,
     children: [
-      { index: true, element: <HomePage /> },
-      { path: "calendar", element: <CalendarPage /> },
-      { path: "report", element: <ReportPage /> },
-      { path: "expense", element: <ExpensePage /> },
       {
-        path: "more",
-        element: <LazyOutlet />,
+        path: "/",
+        element: <AppShell />,
         children: [
-          { index: true, element: <MorePage /> },
-          { path: "pets", element: <PetsPage /> },
-          { path: "pets/new", element: <PetFormPage /> },
-          { path: "pets/:petId", element: <PetFormPage /> },
-          { path: "quick-record", element: <QuickRecordSettingsPage /> },
-          { path: "schedules", element: <SchedulesPage /> },
-          { path: "schedules/new", element: <ScheduleFormPage /> },
-          { path: "schedules/:scheduleId", element: <ScheduleFormPage /> },
-          { path: "backup", element: <BackupPage /> },
-          { path: "account", element: <AccountPage /> },
+          { index: true, element: <HomePage /> },
+          { path: "calendar", element: <CalendarPage /> },
+          { path: "report", element: <ReportPage /> },
+          { path: "expense", element: <ExpensePage /> },
+          {
+            path: "more",
+            element: <LazyOutlet />,
+            children: [
+              { index: true, element: <MorePage /> },
+              { path: "pets", element: <PetsPage /> },
+              { path: "pets/new", element: <PetFormPage /> },
+              { path: "pets/:petId", element: <PetFormPage /> },
+              { path: "quick-record", element: <QuickRecordSettingsPage /> },
+              { path: "schedules", element: <SchedulesPage /> },
+              { path: "schedules/new", element: <ScheduleFormPage /> },
+              { path: "schedules/:scheduleId", element: <ScheduleFormPage /> },
+              { path: "backup", element: <BackupPage /> },
+              { path: "account", element: <AccountPage /> },
+            ],
+          },
         ],
       },
     ],

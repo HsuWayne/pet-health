@@ -1,0 +1,160 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { db } from "@/data/db";
+import { petRepo } from "@/data/repos/petRepo";
+import { recordRepo } from "@/data/repos/recordRepo";
+import { SETTING_KEYS, settingsRepo } from "@/data/repos/settingsRepo";
+import { syncRepo } from "@/data/repos/syncRepo";
+import type { PullResponse, PushRequest, PushResponse, ServerRow } from "@/domain/sync/types";
+import { syncEngine } from "@/sync/engine";
+
+const t0 = "2026-09-24T09:00:00.000Z";
+const t9 = "2026-09-24T23:00:00.000Z";
+
+function json(body: unknown, status = 200) {
+  return new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
+}
+
+type Handlers = { push?: (req: PushRequest, n: number) => PushResponse | Response; pull?: (since: number, n: number) => PullResponse };
+
+/** fetch mock that routes push/pull and records the call order. */
+function server(h: Handlers) {
+  const calls: string[] = [];
+  let pushes = 0;
+  let pulls = 0;
+  const fetchMock = vi.fn(async (url: string, init?: RequestInit) => {
+    calls.push(url.replace(/\?.*$/, ""));
+    if (url.startsWith("/api/sync/push")) {
+      const req = JSON.parse(String(init?.body)) as PushRequest;
+      const out = h.push ? h.push(req, ++pushes) : acceptAll(req);
+      return out instanceof Response ? out : json(out);
+    }
+    if (url.startsWith("/api/sync/pull")) {
+      const since = Number(new URL(url, "http://x").searchParams.get("since"));
+      return json(h.pull ? h.pull(since, ++pulls) : { rows: [], nextCursor: since, done: true });
+    }
+    return json({}, 404);
+  });
+  vi.stubGlobal("fetch", fetchMock);
+  return { calls, fetchMock };
+}
+
+function acceptAll(req: PushRequest): PushResponse {
+  return { accepted: req.rows.map((r, i) => ({ table: r.table, id: r.id, rev: i + 1 })), replaced: [], deduped: [] };
+}
+
+function serverPet(id: string, rev: number, name: string, updatedAt = t9): ServerRow {
+  return { table: "pets", id, rev, updatedAt, data: { id, name, species: "cat", sex: "unknown", chipHistory: [], anniversaries: [], createdAt: t0, updatedAt } };
+}
+
+describe("syncEngine", () => {
+  beforeEach(async () => {
+    await Promise.all([db.pets.clear(), db.records.clear(), db.schedules.clear(), db.settings.clear()]);
+    syncEngine.resetForTests();
+  });
+  afterEach(() => {
+    syncEngine.stop();
+    vi.unstubAllGlobals();
+  });
+
+  it("pushes dirty rows, marks them clean, then pulls and advances the cursor", async () => {
+    const pet = await petRepo.create({ name: "小黑", species: "dog", sex: "unknown", chipHistory: [], anniversaries: [] });
+    const { calls } = server({ pull: () => ({ rows: [serverPet("remote", 5, "遠端")], nextCursor: 5, done: true }) });
+    await syncEngine.syncNow();
+    expect(calls).toEqual(["/api/sync/push", "/api/sync/pull"]);
+    expect(await db.pets.get(pet.id)).toMatchObject({ dirty: 0, rev: 1 });
+    expect(await db.pets.get("remote")).toMatchObject({ name: "遠端", dirty: 0 });
+    expect(await syncRepo.getCursor()).toBe(5);
+    const status = syncEngine.getStatus();
+    expect(status.phase).toBe("idle");
+    expect(status.pendingCount).toBe(0);
+    expect(status.lastSyncedAt).toBeDefined();
+    expect(await settingsRepo.get(SETTING_KEYS.lastSyncedAt, null)).toBe(status.lastSyncedAt);
+  });
+
+  it("applies replaced rows and deletes deduped locals", async () => {
+    const pet = await petRepo.create({ name: "本機", species: "dog", sex: "unknown", chipHistory: [], anniversaries: [] });
+    const rec = await recordRepo.add({ petId: pet.id, type: "water", occurredAt: t0, photoIds: [], payload: {}, source: "todo", occurrenceKey: "k" });
+    server({
+      push: () => ({
+        accepted: [],
+        replaced: [serverPet(pet.id, 3, "伺服器版")],
+        deduped: [{ table: "records", localId: rec.id, serverId: "other" }],
+      }),
+    });
+    await syncEngine.syncNow();
+    expect(await db.pets.get(pet.id)).toMatchObject({ name: "伺服器版", dirty: 0, rev: 3 });
+    expect(await db.records.get(rec.id)).toBeUndefined();
+    expect(syncEngine.getStatus().phase).toBe("idle");
+  });
+
+  it("push loop stops when nothing is accepted and the dirty count does not fall", async () => {
+    await petRepo.create({ name: "卡住", species: "dog", sex: "unknown", chipHistory: [], anniversaries: [] });
+    const { fetchMock } = server({ push: () => ({ accepted: [], replaced: [], deduped: [] }) });
+    await syncEngine.syncNow();
+    const pushCalls = fetchMock.mock.calls.filter(([u]) => String(u).startsWith("/api/sync/push")).length;
+    expect(pushCalls).toBeLessThanOrEqual(2);
+    expect(syncEngine.getStatus().phase).toBe("idle");
+  });
+
+  it("pulls page after page until done", async () => {
+    server({
+      pull: (since) => (since === 0 ? { rows: [serverPet("a", 1, "a"), serverPet("b", 2, "b")], nextCursor: 2, done: false } : { rows: [serverPet("c", 3, "c")], nextCursor: 3, done: true }),
+    });
+    await syncEngine.syncNow();
+    expect(await db.pets.count()).toBe(3);
+    expect(await syncRepo.getCursor()).toBe(3);
+  });
+
+  it("a row edited while its push is in flight stays dirty", async () => {
+    const pet = await petRepo.create({ name: "飛行", species: "dog", sex: "unknown", chipHistory: [], anniversaries: [] });
+    let release!: () => void;
+    const gate = new Promise<void>((r) => (release = r));
+    server({
+      push: (req, n) => {
+        if (n === 1) {
+          // respond only after the test edits the row
+          return new Response(new ReadableStream({ async start(ctrl) { await gate; ctrl.enqueue(new TextEncoder().encode(JSON.stringify(acceptAll(req)))); ctrl.close(); } }), { headers: { "content-type": "application/json" } });
+        }
+        return acceptAll(req);
+      },
+    });
+    const done = syncEngine.syncNow();
+    await new Promise((r) => setTimeout(r, 10));
+    await petRepo.update(pet.id, { name: "飛行中改" });
+    release();
+    await done;
+    expect(await db.pets.get(pet.id)).toMatchObject({ name: "飛行中改", dirty: 0 });
+    const pushBodies = vi.mocked(fetch).mock.calls.filter(([u]) => String(u).startsWith("/api/sync/push"));
+    expect(pushBodies.length).toBe(2);
+  });
+
+  it("goes offline quietly and reports other errors", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => { throw new TypeError("Failed to fetch"); }));
+    await syncEngine.syncNow();
+    expect(syncEngine.getStatus().phase).toBe("offline");
+    vi.stubGlobal("fetch", vi.fn(async () => json({ error: "internal", message: "boom" }, 500)));
+    await syncEngine.syncNow();
+    expect(syncEngine.getStatus()).toMatchObject({ phase: "error", errorMessage: "boom" });
+    vi.stubGlobal("fetch", vi.fn(async () => json({ error: "unauthorized" }, 401)));
+    await syncEngine.syncNow();
+    expect(syncEngine.getStatus().phase).toBe("idle");
+  });
+
+  it("start() syncs once and re-syncs 3 s after a local write", async () => {
+    // Leave setImmediate/queueMicrotask real: fake-indexeddb schedules its work with them.
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "setInterval", "clearInterval"] });
+    const { fetchMock } = server({});
+    syncEngine.start();
+    // Fake time alone cannot finish IndexedDB work; vi.waitFor polls in real time while advancing the fake clock.
+    await vi.waitFor(() => expect(syncEngine.getStatus().lastSyncedAt).toBeDefined());
+    const before = fetchMock.mock.calls.length;
+    await petRepo.create({ name: "新", species: "dog", sex: "unknown", chipHistory: [], anniversaries: [] });
+    await vi.waitFor(() => expect(syncEngine.getStatus().pendingCount).toBe(1));
+    expect(fetchMock.mock.calls.length).toBe(before);
+    await vi.advanceTimersByTimeAsync(3500);
+    await vi.waitFor(() => expect(syncEngine.getStatus().pendingCount).toBe(0));
+    expect(fetchMock.mock.calls.length).toBeGreaterThan(before);
+    syncEngine.stop();
+    vi.useRealTimers();
+  });
+});
