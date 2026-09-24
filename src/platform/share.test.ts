@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { canShareFiles, shareOrDownload } from "@/platform/share";
+import { canShareFiles, shareOrDownload, shareText } from "@/platform/share";
 
 const file = new File([new Uint8Array([1])], "x.zip", { type: "application/zip" });
 
@@ -36,5 +36,25 @@ describe("shareOrDownload", () => {
     expect(await shareOrDownload(file)).toBe("downloaded");
     expect(click).toHaveBeenCalledTimes(1);
     click.mockRestore();
+  });
+});
+
+describe("shareText", () => {
+  afterEach(() => vi.unstubAllGlobals());
+  it("uses navigator.share when present", async () => {
+    const share = vi.fn(async () => {});
+    vi.stubGlobal("navigator", { ...navigator, share });
+    expect(await shareText("hi")).toBe("shared");
+    expect(share).toHaveBeenCalledWith({ text: "hi" });
+  });
+  it("copies when share is missing, and reports cancel", async () => {
+    const writeText = vi.fn(async () => {});
+    vi.stubGlobal("navigator", { clipboard: { writeText } });
+    expect(await shareText("hi")).toBe("copied");
+    expect(writeText).toHaveBeenCalledWith("hi");
+    vi.stubGlobal("navigator", { share: vi.fn(async () => { throw new DOMException("x", "AbortError"); }) });
+    expect(await shareText("hi")).toBe("cancelled");
+    vi.stubGlobal("navigator", {});
+    expect(await shareText("hi")).toBe("failed");
   });
 });

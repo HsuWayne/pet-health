@@ -28,3 +28,21 @@ export async function shareOrDownload(file: File): Promise<"shared" | "downloade
   setTimeout(() => URL.revokeObjectURL(url), 1000);
   return "downloaded";
 }
+
+/** Invite links: the share sheet on iOS, the clipboard elsewhere. */
+export async function shareText(text: string): Promise<"shared" | "copied" | "cancelled" | "failed"> {
+  if (typeof navigator.share === "function") {
+    try {
+      await navigator.share({ text });
+      return "shared";
+    } catch (err) {
+      if (err instanceof DOMException && err.name === "AbortError") return "cancelled";
+    }
+  }
+  try {
+    await navigator.clipboard.writeText(text);
+    return "copied";
+  } catch {
+    return "failed";
+  }
+}
