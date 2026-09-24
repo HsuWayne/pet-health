@@ -63,7 +63,7 @@ householdRoutes.delete("/", requireHousehold, async (c) => {
   await c.env.DB.batch([
     c.env.DB.prepare("DELETE FROM sync_rows WHERE household_id = ?").bind(hid),
     c.env.DB.prepare("DELETE FROM sync_unique WHERE household_id = ?").bind(hid),
-    c.env.DB.prepare("DELETE FROM invites WHERE household_id = ? OR created_by = ?").bind(hid, user.id),
+    c.env.DB.prepare("DELETE FROM invites WHERE household_id = ? OR (household_id IS NULL AND created_by = ?)").bind(hid, user.id),
     c.env.DB.prepare("UPDATE users SET household_id = NULL, joined_at = NULL WHERE household_id = ?").bind(hid),
     c.env.DB.prepare("DELETE FROM households WHERE id = ?").bind(hid),
   ]);

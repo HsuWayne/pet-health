@@ -99,4 +99,15 @@ describe("households", () => {
     const after = (await json(await t.app.request("/api/me", { headers: amy }, t.env))) as { household: { icsToken: string } };
     expect(after.household.icsToken).toBe(body.icsToken);
   });
+
+  it("delete removes the creator's new-mode invites but not invites owned by another household", async () => {
+    await t.db.batch([
+      t.db.prepare("INSERT INTO invites (token, household_id, created_by, expires_at) VALUES ('other-join', 'other-household', 'amy', '2099-01-01T00:00:00.000Z')"),
+      t.db.prepare("INSERT INTO invites (token, household_id, created_by, expires_at) VALUES ('amy-new', NULL, 'amy', '2099-01-01T00:00:00.000Z')"),
+    ]);
+    const del = await t.app.request("/api/households", { method: "DELETE", headers: amy }, t.env);
+    expect(del.status).toBe(204);
+    const { results } = await t.db.prepare("SELECT token FROM invites ORDER BY token").all<{ token: string }>();
+    expect(results.map((r) => r.token)).toEqual(["other-join"]);
+  });
 });
