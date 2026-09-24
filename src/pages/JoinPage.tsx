@@ -58,7 +58,7 @@ export default function JoinPage() {
       if (merge === "wipe") await syncRepo.wipeLocal();
       else await syncRepo.markAllDirty();
       await accountStore.refresh();
-      toast.success(`已加入「${household.name}」,開始同步`);
+      toast.success(`${name ? "已建立" : "已加入"}「${household.name}」,開始同步`);
       navigate("/", { replace: true });
     } catch (err) {
       if (err instanceof ApiError && err.status === 410) {
