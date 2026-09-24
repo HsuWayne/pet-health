@@ -3,6 +3,7 @@ import { decodeBase64Url } from "../src/domain/ics/base64url";
 import { googleCallback, googleStart } from "./auth/google";
 import { clearSessionCookie, deleteSession, loadAccount, requireSession } from "./auth/session";
 import type { AppEnv } from "./env";
+import { invitePublicRoutes } from "./households/invites";
 import { householdRoutes } from "./households/routes";
 
 export type App = Hono<AppEnv>;
@@ -23,6 +24,7 @@ export function createApp(): App {
   app.get("/api/health", (c) => c.json({ ok: true }));
   app.get("/api/me", requireSession, async (c) => c.json(await loadAccount(c.env.DB, c.get("user"))));
   app.route("/api/households", householdRoutes);
+  app.route("/api/invites", invitePublicRoutes);
   app.get("/api/auth/google/start", googleStart);
   app.get("/api/auth/google/callback", googleCallback);
   app.post("/api/auth/logout", requireSession, async (c) => {

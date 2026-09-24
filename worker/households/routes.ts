@@ -1,28 +1,9 @@
 import { Hono } from "hono";
-import type { AccountHousehold } from "../../src/domain/sync/types";
 import { requireHousehold, requireSession } from "../auth/session";
 import type { AppEnv } from "../env";
-import { nowIso, randomToken } from "../lib/ids";
-
-export const HOUSEHOLD_NAME_MAX = 20;
-
-export function cleanName(raw: unknown): string | null {
-  if (typeof raw !== "string") return null;
-  const name = raw.trim();
-  return name.length === 0 || name.length > HOUSEHOLD_NAME_MAX ? null : name;
-}
-
-/** Creates the household and moves the user into it; the caller has checked the user has none. */
-export async function createHousehold(db: D1Database, userId: string, name: string): Promise<AccountHousehold> {
-  const id = crypto.randomUUID();
-  const icsToken = randomToken();
-  const now = nowIso();
-  await db.batch([
-    db.prepare("INSERT INTO households (id, name, last_rev, ics_token, created_at) VALUES (?, ?, 0, ?, ?)").bind(id, name, icsToken, now),
-    db.prepare("UPDATE users SET household_id = ?, joined_at = ? WHERE id = ?").bind(id, now, userId),
-  ]);
-  return { id, name, joinedAt: now, icsToken };
-}
+import { randomToken } from "../lib/ids";
+import { inviteManageRoutes } from "./invites";
+import { cleanName, createHousehold } from "./model";
 
 async function memberCount(db: D1Database, householdId: string): Promise<number> {
   const row = await db.prepare("SELECT count(*) AS n FROM users WHERE household_id = ?").bind(householdId).first<{ n: number }>();
@@ -75,3 +56,5 @@ householdRoutes.post("/ics-token/reset", requireHousehold, async (c) => {
   await c.env.DB.prepare("UPDATE households SET ics_token = ? WHERE id = ?").bind(icsToken, c.get("user").householdId).run();
   return c.json({ icsToken });
 });
+
+householdRoutes.route("/invites", inviteManageRoutes);
