@@ -3328,3 +3328,40 @@ git commit -m "docs: M2 rules and execution log"
 3. **S3 驗收**:設定「每日 08:00 與 18:00 餵藥」與「每 30 天心絲蟲」,匯出後分別匯入 iOS 行事曆與 Google 日曆(iPhone 已登入 Google 帳號時在行事曆 App 選該帳號下的行事曆),等到時間看是否跳通知;App 內打勾後時間軸出現紀錄,取消後消失。
 4. **角標**:主畫面 icon 是否顯示未完成數;打勾後歸零是否清除。
 5. **逾期**:隔天再開 App,前一天沒打勾的項目出現在「逾期」;在日曆點前一天可補勾。
+
+---
+
+## 執行紀錄(2026-09-23 至 2026-09-24,Subagent-Driven Development)
+
+計畫基準 `5cacb6c`,最終 HEAD 為執行紀錄 commit 的前一個 `641900c`。每個 task 一位新的實作 subagent、一位審查 subagent;有發現時修正回合 + 範圍限定複審;最後由 opus 做全分支審查與一次修正波。
+
+| Task | Commits | 結果 |
+|---|---|---|
+| 1 listRecent 篩選 | a1cff27 | 審查通過 |
+| 2 sweepOrphans | 0997c98, 7768635 | 修 1 回:照片引用規則抽成 `src/domain/photoRefs.ts` |
+| 3 備份強化 | db8ad42 | 審查通過 |
+| 4 lazy 路由 | 11987ed | 審查通過;主 chunk 878 → 450 kB |
+| 5 觸控區與安全摘要 | 309288b, 715addc | 順手修 M2 前就會失敗的 quick.spec(導頁前等 toBeChecked) |
+| 6 schedules 表 | bb156ef | 審查通過(commit 尾註寫成 Haiku,未改寫) |
+| 7 occurrencesOn | 4c7e93a | 審查通過 |
+| 8 todoRepo | 4ed6b86 | 審查通過 |
+| 9 buildTodos | fef17a5 | 審查通過 |
+| 10 備份 v4 | 25a6a5c, 6c1de5c | 順手修 Task 6 排序測試的同毫秒偶發 |
+| 11 ICS | 02c88fa | 審查通過 |
+| 12 角標與 useTodos | 9f0b94f, 72ab1a0 | 修 1 回:pets 守衛;新增 `useToday` 與 `msUntilNextMidnight` |
+| 13 TodoList 與首頁 | fb1dc9c, 7b295df | 修 1 回:日曆模式要渲染全部項目 |
+| 14 日曆待辦 | a2ed4a2 | 審查通過 |
+| 15 scheduleForm 與 ruleText | 0f399c6 | 審查通過 |
+| 16 ScheduleFormPage | 47de454 | 審查通過 |
+| 17 SchedulesPage | 8c83c52 | 通過;「封存寵物的排程不顯示」裁定維持 |
+| 18 e2e | 2624aa6, e71da06 | 分組改依日期(後於最終審查再修正,見下) |
+| 19 文件與驗證 | 2d3db0d | CLAUDE.md 加兩條規則 |
+| 最終審查修正波 | 641900c | 逾期群組只留未完成(或本次剛打勾)的列;aria-label 帶日期;取消打勾錯誤處理;useToday 每次重新排程;ICS 首次發生晚於 endDate 不輸出;編輯頁找不到排程的提示;列表空狀態;首頁統計跟著 `useToday`;e2e 跨月與重新載入測試 |
+
+**最終驗證(641900c)**:`npm run typecheck` 乾淨;`npm run test` 43 檔 176/176;`npm run build` 主 chunk 468.67 kB(gzip 151.88 kB),/more 子頁各自成 chunk;`npm run test:e2e` 25/25。
+
+**與 spec 的已裁定差異**:`schedules` 索引為 `"id, petId, updatedAt"`(boolean 不能當 IndexedDB 索引);`BackupStatusCard` 移除,由待辦的備份列取代;`scheduleRepo.listActive` 依 createdAt 升冪;新增 `useToday` hook(spec 未提)。
+
+**接受並記錄的已知限制**:2/29 生日在平年 App 順延到 3/1,但 ICS `FREQ=YEARLY` 只在閏年觸發;打勾後再改排程時間,當天會出現一個新的未勾時段;還原前置檢查不查 records 之間的 `occurrenceKey` 重複(撞到時整批回滾,只是訊息不友善);封存寵物的排程在列表頁不顯示,解除封存即恢復。
+
+**待使用者執行**:Step 5 `npm run deploy`;Step 6 iPhone 實測五項(同 UID 覆蓋、monthly 31 日、S3、角標、逾期)。
