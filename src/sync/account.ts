@@ -1,0 +1,102 @@
+import { toast } from "sonner";
+import { api, ApiError, NetworkError, setUnauthorizedHandler } from "@/data/api";
+import { SETTING_KEYS, settingsRepo } from "@/data/repos/settingsRepo";
+import type { AccountHousehold, AccountInfo, AccountUser } from "@/domain/sync/types";
+import { assignLocation } from "@/platform/navigate";
+
+export type AccountState =
+  | { status: "unknown" }
+  | { status: "signedOut" }
+  | { status: "noHousehold"; user: AccountUser }
+  | { status: "ready"; user: AccountUser; household: AccountHousehold };
+
+function fromInfo(info: AccountInfo): AccountState {
+  return info.household ? { status: "ready", user: info.user, household: info.household } : { status: "noHousehold", user: info.user };
+}
+
+let state: AccountState = { status: "unknown" };
+let initialised = false;
+const listeners = new Set<() => void>();
+
+function set(next: AccountState): void {
+  state = next;
+  listeners.forEach((cb) => cb());
+}
+
+async function useCache(): Promise<void> {
+  const cached = await settingsRepo.get<AccountInfo | null>(SETTING_KEYS.account, null);
+  set(cached ? fromInfo(cached) : { status: "signedOut" });
+}
+
+export const accountStore = {
+  get(): AccountState {
+    return state;
+  },
+
+  subscribe(cb: () => void): () => void {
+    listeners.add(cb);
+    return () => {
+      listeners.delete(cb);
+    };
+  },
+
+  async refresh(): Promise<AccountState> {
+    try {
+      const info = await api.get<AccountInfo>("/api/me");
+      await settingsRepo.set(SETTING_KEYS.account, info);
+      set(fromInfo(info));
+    } catch (err) {
+      if (err instanceof ApiError && err.status === 401) await this.expire();
+      else if (err instanceof NetworkError || err instanceof ApiError) await useCache(); // offline, SPA fallback, or a server error: keep what we knew
+      else throw err;
+    }
+    return state;
+  },
+
+  /** 401 anywhere: the session is gone. Sync stops through the store's subscribers. */
+  async expire(): Promise<void> {
+    // Flip state before awaiting so the global 401 handler and refresh()'s own 401 path cannot both toast.
+    const wasSignedIn = state.status === "ready" || state.status === "noHousehold";
+    set({ status: "signedOut" });
+    if (wasSignedIn) toast.error("登入已過期,請重新登入");
+    await settingsRepo.remove(SETTING_KEYS.account);
+  },
+
+  /** Full-page navigation: Google's consent screen must not open inside a fetch. */
+  signIn(returnPath: string): void {
+    assignLocation(`/api/auth/google/start?return=${encodeURIComponent(returnPath)}`);
+  },
+
+  async signOut(): Promise<void> {
+    try {
+      await api.post("/api/auth/logout");
+    } catch (err) {
+      if (!(err instanceof ApiError && err.status === 401)) throw err;
+    }
+    await settingsRepo.remove(SETTING_KEYS.account);
+    set({ status: "signedOut" });
+  },
+
+  /** Called once from the router root; returns the cleanup. */
+  init(): () => void {
+    if (initialised) return () => {};
+    initialised = true;
+    setUnauthorizedHandler(() => void this.expire());
+    const onVisible = () => {
+      if (document.visibilityState === "visible") void this.refresh();
+    };
+    document.addEventListener("visibilitychange", onVisible);
+    void this.refresh();
+    return () => {
+      document.removeEventListener("visibilitychange", onVisible);
+      setUnauthorizedHandler(undefined);
+      initialised = false;
+    };
+  },
+
+  resetForTests(): void {
+    state = { status: "unknown" };
+    listeners.clear();
+    initialised = false;
+  },
+};
