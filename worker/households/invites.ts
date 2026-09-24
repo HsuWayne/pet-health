@@ -55,9 +55,9 @@ inviteManageRoutes.post("/", async (c) => {
 
 inviteManageRoutes.get("/", async (c) => {
   const { results } = await c.env.DB.prepare(
-    "SELECT i.token, i.household_id, i.expires_at FROM invites i JOIN users u ON u.id = i.created_by WHERE u.household_id = ? AND i.used_at IS NULL AND i.revoked_at IS NULL AND i.expires_at > ? ORDER BY i.expires_at",
+    "SELECT token, household_id, expires_at FROM invites WHERE (household_id = ? OR (household_id IS NULL AND created_by = ?)) AND used_at IS NULL AND revoked_at IS NULL AND expires_at > ? ORDER BY expires_at",
   )
-    .bind(c.get("user").householdId, nowIso())
+    .bind(c.get("user").householdId, c.get("user").id, nowIso())
     .all<{ token: string; household_id: string | null; expires_at: string }>();
   const list: InvitePending[] = results.map((r) => ({ token: r.token, mode: r.household_id ? "join" : "new", expiresAt: r.expires_at }));
   return c.json(list);
@@ -65,9 +65,9 @@ inviteManageRoutes.get("/", async (c) => {
 
 inviteManageRoutes.delete("/:token", async (c) => {
   const res = await c.env.DB.prepare(
-    "UPDATE invites SET revoked_at = ? WHERE token = ? AND revoked_at IS NULL AND used_at IS NULL AND created_by IN (SELECT id FROM users WHERE household_id = ?)",
+    "UPDATE invites SET revoked_at = ? WHERE token = ? AND revoked_at IS NULL AND used_at IS NULL AND (household_id = ? OR (household_id IS NULL AND created_by = ?))",
   )
-    .bind(nowIso(), c.req.param("token"), c.get("user").householdId)
+    .bind(nowIso(), c.req.param("token"), c.get("user").householdId, c.get("user").id)
     .run();
   return res.meta.changes === 0 ? c.json({ error: "not_found" }, 404) : c.body(null, 204);
 });

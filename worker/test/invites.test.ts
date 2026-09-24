@@ -95,6 +95,24 @@ describe("invites", () => {
     expect(members).toHaveLength(1);
   });
 
+  it("a leaver's join invite stays with the household, not with the leaver", async () => {
+    await seedUser(t.db, { id: "dan", name: "Dan" });
+    await seedUser(t.db, { id: "eve", name: "Eve" });
+    const dan = await signedInHeaders(t.db, "dan");
+    const eve = await signedInHeaders(t.db, "eve");
+    await t.app.request("/api/households", { method: "POST", headers: { ...dan, ...JSON_H }, body: JSON.stringify({ name: "Dan 家" }) }, t.env);
+    const join = await invite("join", dan);
+    await t.app.request(`/api/invites/${join.body.token}/accept`, { method: "POST", headers: { ...eve, ...JSON_H }, body: "{}" }, t.env);
+    const { body } = await invite("join", eve);
+    expect((await t.app.request("/api/households/leave", { method: "POST", headers: eve }, t.env)).status).toBe(204);
+    const list = async (h: { Cookie: string }) => (await (await t.app.request("/api/households/invites", { headers: h }, t.env)).json()) as { token: string }[];
+    expect((await list(dan)).some((i) => i.token === body.token)).toBe(true);
+    await t.app.request("/api/households", { method: "POST", headers: { ...eve, ...JSON_H }, body: JSON.stringify({ name: "Eve 家" }) }, t.env);
+    expect((await list(eve)).some((i) => i.token === body.token)).toBe(false);
+    expect((await t.app.request(`/api/households/invites/${body.token}`, { method: "DELETE", headers: eve }, t.env)).status).toBe(404);
+    expect((await t.app.request(`/api/households/invites/${body.token}`, { method: "DELETE", headers: dan }, t.env)).status).toBe(204);
+  });
+
   it("accept requires a session", async () => {
     expect((await t.app.request("/api/invites/x/accept", { method: "POST" }, t.env)).status).toBe(401);
   });
