@@ -18,6 +18,7 @@ const BackupPage = lazy(() => import("@/pages/more/BackupPage"));
 const AccountPage = lazy(() => import("@/pages/more/AccountPage"));
 const PrivacyPage = lazy(() => import("@/pages/more/PrivacyPage"));
 const HouseholdPage = lazy(() => import("@/pages/more/HouseholdPage"));
+const JoinPage = lazy(() => import("@/pages/JoinPage"));
 
 function LazyOutlet() {
   return (
@@ -58,6 +59,14 @@ export const router = createBrowserRouter([
             ],
           },
         ],
+      },
+      {
+        path: "/join/:token",
+        element: (
+          <Suspense fallback={null}>
+            <JoinPage />
+          </Suspense>
+        ),
       },
     ],
   },
