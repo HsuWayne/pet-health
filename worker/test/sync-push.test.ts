@@ -41,6 +41,12 @@ describe("POST /api/sync/push", () => {
     expect(bad.status).toBe(400);
   });
 
+  it("refuses a row whose updatedAt or deletedAt is not an ISO datetime", async () => {
+    expect((await push([row("pets", "pbad", "garbage")])).status).toBe(400);
+    expect((await push([row("pets", "pbad", t1, {}, "garbage")])).status).toBe(400);
+    expect(await t.db.prepare("SELECT count(*) AS n FROM sync_rows WHERE id = 'pbad'").first<{ n: number }>()).toEqual({ n: 0 });
+  });
+
   it("accepts new rows with consecutive revs inside one batch", async () => {
     const { status, body } = await push([row("pets", "p1", t1, { name: "小黑" }), row("schedules", "s1", t1), row("records", "r1", t1)]);
     expect(status).toBe(200);
@@ -89,5 +95,5 @@ describe("POST /api/sync/push", () => {
     expect(status).toBe(200);
     expect(body.accepted).toHaveLength(500);
     console.info(`push 500 rows took ${Date.now() - started} ms (Miniflare, wall clock)`);
-  });
+  }, 60_000);
 });

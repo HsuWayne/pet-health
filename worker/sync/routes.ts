@@ -24,8 +24,8 @@ export function toServerRow(r: StoredRow): ServerRow {
 const rowSchema = z.object({
   table: z.enum(SYNC_TABLES),
   id: z.string().min(1).max(64),
-  updatedAt: z.string().min(1),
-  deletedAt: z.string().optional(),
+  updatedAt: z.iso.datetime(),
+  deletedAt: z.iso.datetime().optional(),
   data: z.record(z.string(), z.unknown()),
 });
 const pushSchema = z.object({ rows: z.array(rowSchema).max(PUSH_LIMIT) });
