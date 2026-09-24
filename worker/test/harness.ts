@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { convertV4MiniflareOptions, Miniflare } from "miniflare";
 import { createApp } from "../app";
+import { createSession } from "../auth/session";
 import type { Env } from "../env";
 
 const MIGRATION = new URL("../migrations/0001_init.sql", import.meta.url);
@@ -45,4 +46,15 @@ export function sessionCookieFrom(res: Response): string {
   const m = /(?:^|,\s*)session=([^;]+)/.exec(header);
   if (!m) throw new Error(`no session cookie in: ${header}`);
   return m[1];
+}
+
+export async function seedUser(db: D1Database, u: { id: string; sub?: string; email?: string; name?: string; householdId?: string }): Promise<void> {
+  await db
+    .prepare("INSERT INTO users (id, google_sub, email, display_name, household_id, joined_at, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)")
+    .bind(u.id, u.sub ?? `sub-${u.id}`, u.email ?? `${u.id}@example.com`, u.name ?? u.id, u.householdId ?? null, u.householdId ? "2026-09-01T00:00:00.000Z" : null, "2026-09-01T00:00:00.000Z")
+    .run();
+}
+
+export async function signedInHeaders(db: D1Database, userId: string): Promise<{ Cookie: string }> {
+  return { Cookie: `session=${await createSession(db, userId)}` };
 }

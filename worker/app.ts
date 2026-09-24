@@ -1,5 +1,6 @@
 import { Hono } from "hono";
 import { decodeBase64Url } from "../src/domain/ics/base64url";
+import { clearSessionCookie, deleteSession, loadAccount, requireSession } from "./auth/session";
 import type { AppEnv } from "./env";
 
 export type App = Hono<AppEnv>;
@@ -18,6 +19,12 @@ export function createApp(): App {
   const app = new Hono<AppEnv>();
 
   app.get("/api/health", (c) => c.json({ ok: true }));
+  app.get("/api/me", requireSession, async (c) => c.json(await loadAccount(c.env.DB, c.get("user"))));
+  app.post("/api/auth/logout", requireSession, async (c) => {
+    await deleteSession(c.env.DB, c.get("user").sessionId);
+    clearSessionCookie(c);
+    return c.body(null, 204);
+  });
 
   // M2: stateless echo for guests; the whole calendar travels in the query string.
   app.get("/ics", (c) => {
