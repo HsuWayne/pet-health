@@ -1,66 +1,158 @@
-import { LogIn } from "lucide-react";
-import { useEffect, useState } from "react";
-import { useSearchParams } from "react-router";
+import { LogIn, LogOut, Trash2, Users } from "lucide-react";
+import { type ReactNode, useState } from "react";
+import { Link, useNavigate, useSearchParams } from "react-router";
+import { toast } from "sonner";
 import { TopBar } from "@/app/TopBar";
+import { ConfirmDialog } from "@/components/ConfirmDialog";
+import { HouseholdNameForm } from "@/components/account/HouseholdNameForm";
+import { SyncStatusCard } from "@/components/account/SyncStatusCard";
+import { WipeLocalDialog } from "@/components/account/WipeLocalDialog";
+import { Field } from "@/components/form/Field";
 import { Button } from "@/components/ui/button";
-import { api, ApiError, NetworkError } from "@/data/api";
-import type { AccountInfo } from "@/domain/sync/types";
+import { Input } from "@/components/ui/input";
+import { api } from "@/data/api";
+import { syncRepo } from "@/data/repos/syncRepo";
+import type { AccountHousehold } from "@/domain/sync/types";
+import { extractInviteToken } from "@/domain/sync/invite";
+import { useAccount } from "@/hooks/useAccount";
+import { accountStore } from "@/sync/account";
 
-type State = { kind: "loading" } | { kind: "signedOut" } | { kind: "offline" } | { kind: "error"; message: string } | { kind: "signedIn"; info: AccountInfo };
+const RETURN_PATH = "/more/account";
+
+function Card({ children }: { children: ReactNode }) {
+  return <section className="space-y-3 rounded-card bg-card p-4 shadow-card">{children}</section>;
+}
 
 export default function AccountPage() {
+  const account = useAccount();
+  const navigate = useNavigate();
   const [params] = useSearchParams();
-  const [state, setState] = useState<State>({ kind: "loading" });
+  const [wipeOpen, setWipeOpen] = useState(false);
+  const [signOutOpen, setSignOutOpen] = useState(false);
+  const [inviteText, setInviteText] = useState("");
+  const [inviteError, setInviteError] = useState<string>();
 
-  useEffect(() => {
-    api
-      .get<AccountInfo>("/api/me")
-      .then((info) => setState({ kind: "signedIn", info }))
-      .catch((err: unknown) => {
-        if (err instanceof ApiError && err.status === 401) setState({ kind: "signedOut" });
-        else if (err instanceof NetworkError) setState({ kind: "offline" });
-        else if (err instanceof ApiError) setState({ kind: "error", message: err.message === err.code ? err.code : `${err.code}: ${err.message}` });
-        else setState({ kind: "error", message: err instanceof Error ? err.message : String(err) });
-      });
-  }, []);
-
-  function signIn() {
-    window.location.assign(`/api/auth/google/start?return=${encodeURIComponent("/more/account")}`);
+  async function createHousehold(name: string) {
+    try {
+      const { household } = await api.post<{ household: AccountHousehold }>("/api/households", { name });
+      await syncRepo.markAllDirty();
+      await accountStore.refresh();
+      toast.success(`已建立「${household.name}」,開始同步`);
+    } catch (err) {
+      console.error(err);
+      toast.error("建立失敗,請再試一次");
+    }
   }
+
+  function openInvite() {
+    const token = extractInviteToken(inviteText);
+    if (!token) {
+      setInviteError("這不是有效的邀請連結");
+      return;
+    }
+    navigate(`/join/${token}`);
+  }
+
+  async function signOut() {
+    try {
+      await accountStore.signOut();
+      toast.success("已登出,資料仍在這台手機上");
+    } catch (err) {
+      console.error(err);
+      toast.error("登出失敗,請檢查連線後再試");
+    }
+  }
+
+  const wipeButton = (
+    <Button variant="outline" className="h-11 w-full rounded-pill text-destructive" onClick={() => setWipeOpen(true)}>
+      <Trash2 size={16} aria-hidden="true" />
+      清空本機資料
+    </Button>
+  );
 
   return (
     <>
       <TopBar title="帳號與同步" back />
       <main className="space-y-4 px-4">
         {params.get("login") === "error" && (
-          <p role="alert" className="rounded-control bg-destructive/10 p-3 text-sm text-destructive">
-            登入失敗,請再試一次。
-          </p>
+          <p role="alert" className="rounded-control bg-destructive/10 p-3 text-sm text-destructive">登入失敗,請再試一次。</p>
         )}
-        <section className="space-y-3 rounded-card bg-card p-4 shadow-card">
-          {state.kind === "loading" && <p className="text-sm text-muted-foreground">讀取中…</p>}
-          {state.kind === "offline" && <p className="text-sm text-muted-foreground">目前無法連線,資料仍在這台手機上。</p>}
-          {state.kind === "error" && (
-            <p role="alert" className="text-sm text-destructive">
-              發生錯誤:{state.message}
-            </p>
-          )}
-          {state.kind === "signedOut" && (
-            <>
-              <p className="text-sm text-muted-foreground">資料仍在這台手機上。登入後可以與家人共用;只取 Google 帳號的名稱與 Email。</p>
-              <Button className="h-12 w-full rounded-pill text-base font-semibold" onClick={signIn}>
+
+        {account.status === "unknown" && <p className="px-1 text-sm text-muted-foreground">讀取中…</p>}
+
+        {account.status === "signedOut" && (
+          <>
+            <Card>
+              <h2 className="font-heading text-base">還沒登入</h2>
+              <ul className="list-inside list-disc space-y-1 text-sm text-muted-foreground">
+                <li>資料仍在這台手機上,不登入也能繼續用。</li>
+                <li>登入後可以和家人共用同一批紀錄與提醒。</li>
+                <li>用 Google 帳號登入,只取名稱與 Email。</li>
+              </ul>
+              <Button className="h-12 w-full rounded-pill text-base font-semibold" onClick={() => accountStore.signIn(RETURN_PATH)}>
                 <LogIn size={18} aria-hidden="true" />
                 用 Google 登入
               </Button>
-            </>
-          )}
-          {state.kind === "signedIn" && (
-            <p className="text-sm">
-              已登入:{state.info.user.displayName}({state.info.user.email})
-            </p>
-          )}
-        </section>
+              <Link to="/more/privacy" className="block text-center text-sm text-primary-strong underline">關於與隱私</Link>
+            </Card>
+            <Card>{wipeButton}</Card>
+          </>
+        )}
+
+        {account.status === "noHousehold" && (
+          <>
+            <Card>
+              <h2 className="font-heading text-base">建立我的家庭</h2>
+              <p className="text-sm text-muted-foreground">已登入 {account.user.email}。建立家庭後,這台手機的資料會上傳並開始同步。</p>
+              <HouseholdNameForm submitLabel="建立家庭" onSubmit={createHousehold} />
+            </Card>
+            <Card>
+              <h2 className="font-heading text-base">我有邀請連結</h2>
+              <Field label="邀請連結" htmlFor="invite-link" error={inviteError}>
+                <Input id="invite-link" className="h-12" placeholder="貼上 https://…/join/…" value={inviteText} onChange={(e) => { setInviteText(e.target.value); setInviteError(undefined); }} />
+              </Field>
+              <Button variant="outline" className="h-11 w-full rounded-pill" onClick={openInvite}>
+                <Users size={16} aria-hidden="true" />
+                前往加入
+              </Button>
+            </Card>
+            <Card>
+              <Button variant="ghost" className="h-11 w-full rounded-pill" onClick={() => setSignOutOpen(true)}>
+                <LogOut size={16} aria-hidden="true" />
+                登出
+              </Button>
+            </Card>
+          </>
+        )}
+
+        {account.status === "ready" && (
+          <>
+            <Card>
+              <h2 className="font-heading text-base">{account.household.name}</h2>
+              <p className="text-sm text-muted-foreground">{account.user.displayName} · {account.user.email}</p>
+              <Link to="/more/household" className="block text-sm text-primary-strong underline">家庭與成員</Link>
+            </Card>
+            <SyncStatusCard />
+            <Card>
+              <Button variant="ghost" className="h-11 w-full rounded-pill" onClick={() => setSignOutOpen(true)}>
+                <LogOut size={16} aria-hidden="true" />
+                登出這台裝置
+              </Button>
+              {wipeButton}
+            </Card>
+          </>
+        )}
       </main>
+
+      <ConfirmDialog
+        open={signOutOpen}
+        onOpenChange={setSignOutOpen}
+        title="登出這台裝置?"
+        description="只登出這台,本機資料保留,同步會停止;再登入即可繼續。"
+        confirmLabel="登出"
+        onConfirm={signOut}
+      />
+      <WipeLocalDialog open={wipeOpen} onOpenChange={setWipeOpen} />
     </>
   );
 }

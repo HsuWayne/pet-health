@@ -16,6 +16,7 @@ const SchedulesPage = lazy(() => import("@/pages/more/SchedulesPage"));
 const ScheduleFormPage = lazy(() => import("@/pages/more/ScheduleFormPage"));
 const BackupPage = lazy(() => import("@/pages/more/BackupPage"));
 const AccountPage = lazy(() => import("@/pages/more/AccountPage"));
+const PrivacyPage = lazy(() => import("@/pages/more/PrivacyPage"));
 
 function LazyOutlet() {
   return (
@@ -51,6 +52,7 @@ export const router = createBrowserRouter([
               { path: "schedules/:scheduleId", element: <ScheduleFormPage /> },
               { path: "backup", element: <BackupPage /> },
               { path: "account", element: <AccountPage /> },
+              { path: "privacy", element: <PrivacyPage /> },
             ],
           },
         ],
