@@ -114,6 +114,17 @@ describe("accountStore", () => {
     off();
   });
 
+  it("with init(), signing out with an already-expired session does not toast", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => json(ready)));
+    cleanup = accountStore.init();
+    await vi.waitFor(() => expect(accountStore.get().status).toBe("ready"));
+    vi.stubGlobal("fetch", vi.fn(async () => json({ error: "unauthorized" }, 401)));
+    await accountStore.signOut();
+    expect(accountStore.get().status).toBe("signedOut");
+    expect(await settingsRepo.get(SETTING_KEYS.account, null)).toBeNull();
+    expect(toast.error).not.toHaveBeenCalled();
+  });
+
   it("signIn navigates to the start route with the return path", () => {
     accountStore.signIn("/join/abc");
     expect(assignLocation).toHaveBeenCalledWith("/api/auth/google/start?return=%2Fjoin%2Fabc");

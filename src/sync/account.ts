@@ -16,6 +16,7 @@ function fromInfo(info: AccountInfo): AccountState {
 
 let state: AccountState = { status: "unknown" };
 let initialised = false;
+let signingOut = false; // a 401 from the logout call is not an expiry
 const listeners = new Set<() => void>();
 
 function set(next: AccountState): void {
@@ -58,7 +59,7 @@ export const accountStore = {
     // Flip state before awaiting so the global 401 handler and refresh()'s own 401 path cannot both toast.
     const wasSignedIn = state.status === "ready" || state.status === "noHousehold";
     set({ status: "signedOut" });
-    if (wasSignedIn) toast.error("登入已過期,請重新登入");
+    if (wasSignedIn && !signingOut) toast.error("登入已過期,請重新登入");
     await settingsRepo.remove(SETTING_KEYS.account);
   },
 
@@ -68,10 +69,13 @@ export const accountStore = {
   },
 
   async signOut(): Promise<void> {
+    signingOut = true;
     try {
       await api.post("/api/auth/logout");
     } catch (err) {
       if (!(err instanceof ApiError && err.status === 401)) throw err;
+    } finally {
+      signingOut = false;
     }
     await settingsRepo.remove(SETTING_KEYS.account);
     set({ status: "signedOut" });
@@ -98,5 +102,6 @@ export const accountStore = {
     state = { status: "unknown" };
     listeners.clear();
     initialised = false;
+    signingOut = false;
   },
 };
