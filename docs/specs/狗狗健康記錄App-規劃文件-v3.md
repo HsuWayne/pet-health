@@ -397,7 +397,7 @@ Dexie 的 `version(n).stores()` 管 schema 版本;每次改表都加一個版本
 - 匯出可選「全部寵物」或單一寵物。
 - **iOS 訂閱流程預設打開「移除提示」**,會拿掉訂閱內所有 VALARM;實際流程(2026-09-24 實測):按「加入行事曆」→ 行事曆打開「加入訂閱行事曆」且網址已填 → 按「尋找」→ 名稱「寵物名 提醒」下方有「訂閱詳細資訊」→ 進去關掉「移除提示」→ 完成加入。畫面上以這三步教學提醒;已訂閱的也能在 行事曆 App → 行事曆 → (i) 關掉,但要重新整理才生效(設定 App 的「已訂閱的行事曆」不一定會出現)。「不提前」也要輸出 `TRIGGER:-PT0M`,沒有 VALARM 的事件 iOS 完全不通知。
 - **M2 的限制要寫在畫面上**:網址內含全部內容,修改排程後要重新加入,先在行事曆 App 取消訂閱舊的再按一次;網址有長度上限(約 14,000 字元,二三十個排程),超過時提示改用單一寵物。
-- **M3 必做:固定訂閱網址**。有伺服器與同步後,改為 `/ics/<家庭訂閱代碼>` 這種固定網址,由 Worker 從 D1 即時產生;行事曆的訂閱會自動跟著排程更新,不必再取消重訂。代碼要夠長、可撤銷重發(在「提醒設定」提供「重設訂閱網址」)。
+- **固定訂閱網址(M3-A 已實作)**:登入且已加入家庭時,「加入行事曆(訂閱)」開 `webcal://<host>/ics/<家庭訂閱代碼>`(單一寵物加 `?pet=<petId>`),由 Worker 從 D1 的同步資料即時產生;行事曆的訂閱會自動跟著排程更新,不必再取消重訂,畫面文案改為「排程修改後行事曆會自動更新」。代碼是**家庭層級**(32 bytes 隨機值,存在 `households.ics_token`),同家庭成員共用一條網址;「提醒設定」的「重設訂閱網址」換發新代碼,舊網址立即失效,家人也要重新訂閱。未登入時維持上述 `/ics?d=` 的行為與限制文案。
 
 ### 7.3 第三層:Web Push 推播(選配,第 16 章伺服器就位之後)
 
@@ -486,20 +486,27 @@ pet-health-backup-2026-09-17.zip
 
 ### M3 帳號、家庭與同步(約 3 到 4 週)
 
-詳細設計見第 16 章。此期之前 App 是純本機;此期之後,本機仍是主要資料庫,伺服器負責同步。
+詳細設計見第 16 章。此期之前 App 是純本機;此期之後,本機仍是主要資料庫,伺服器負責同步。2026-09-24 拆成兩段:M3-A 先做可獨立上線的主線(設計文件 `docs/superpowers/specs/2026-09-24-m3a-accounts-households-sync-design.md`),M3-B 另寫 spec。
+
+#### M3-A 帳號、家庭與同步主線
 
 範圍:
-- Worker 專案骨架(Hono、D1 遷移、R2 綁定、Static Assets),部署改為 Workers
-- Google 登入、session、登出所有裝置;Passkey 註冊與登入
-- 家庭:首次登入建立家庭或以邀請 token 加入;邀請連結產生與撤銷;成員列表;離開家庭
-- 同步:dirty 追蹤、push / pull、`rev` 游標、last-writer-wins、`occurrenceKey` 伺服器端去重;照片上傳與下載佇列
-- 同步狀態指示(已同步 / 待上傳 N 筆 / 離線);登入頁;隱私說明頁
-- 既有本機資料的首次上傳(把 M1 到 M2 累積的資料整批 push)
-- **固定訂閱網址(必做)**:`/ics/<家庭訂閱代碼>` 由 Worker 從 D1 即時產生行事曆,訂閱自動更新;代碼可撤銷重發(第 7.2 章)
+- Worker API 骨架(Hono、D1 遷移、`requireSession` 中介層),沿用 `worker/` 目錄;部署流程先套 remote migration
+- Google 登入(授權碼流程)、session cookie、登出這台裝置、`GET /api/me`
+- 家庭:建立、兩種邀請連結(加入我的家庭 / 建立新家庭)、待接受邀請與撤銷、成員列表、離開家庭、刪除家庭(最後一名成員)
+- 同步:`pets`、`records`、`schedules` 三張表的 dirty 追蹤、push / pull、`rev` 游標、last-writer-wins、`occurrenceKey` 伺服器端去重;既有本機資料首次整批上傳;加入既有家庭時「併入 / 先清空本機」
+- 同步狀態指示(已同步 / 待上傳 N 筆 / 離線 / 同步失敗)、「立即同步」;清空本機資料
+- 頁面:帳號與同步、家庭與成員、加入頁 `/join/:token`、關於與隱私
+- **固定訂閱網址**:`/ics/<家庭訂閱代碼>` 由 Worker 從 D1 即時產生行事曆,訂閱自動更新;代碼可重設(第 7.2 章)
+- 登入為選配:未登入時 App 與 M2 完全相同;`settings` 與 `photos` 不同步
 
-驗收:兩支手機(或一支手機加一個桌面瀏覽器)登入同一家庭,互相看得到對方的紀錄與待辦打勾;飛航模式下記錄 5 筆,恢復連線後 30 秒內出現在另一端;用邀請連結讓另一個 Google 帳號建立自己的家庭,兩個家庭互不可見(S5)。
+驗收:兩支手機(或一支手機加一個桌面瀏覽器)登入同一家庭,互相看得到對方的紀錄與待辦打勾;飛航模式下記錄 5 筆,恢復連線後 30 秒內出現在另一端;用邀請連結讓另一個 Google 帳號建立自己的家庭,兩個家庭互不可見(S5)。另加三項:iPhone 既有資料在建立家庭後整批上傳;固定訂閱網址改排程後行事曆重抓即更新,不需重訂;刪除家庭後兩端清空本機,再建新家庭可從零開始。
 
-**第一週必做的兩個實測**(結果決定登入方案是否要調整):iOS 主畫面 Web App 內 Google 重導向登入能否回到 App;主畫面 Web App 內 Passkey 註冊與 Face ID 登入是否可用。
+**第一週必做的實測**:iOS 主畫面 Web App 內 Google 重導向登入能否回到 App(結果只影響帳號頁文案)。
+
+#### M3-B 照片、Passkey 與帳號管理
+
+範圍(另寫 spec):照片 blob 上傳 / 下載佇列與 R2、照片配額與用量顯示;Passkey / Face ID(含 WebAuthn 套件在 Workers 上的實測,主畫面 Web App 內 Passkey 註冊與 Face ID 登入是否可用);登出所有裝置;刪除帳號 `DELETE /api/me`(Apple 5.1.1(v));登入路由速率限制;R2 延遲實測。
 
 ### M4 報告與記帳(約 2 週)
 
@@ -717,14 +724,20 @@ shared/             前後端共用型別:SyncRow、PushRequest、PullResponse�
 
 伺服器不解讀 `data` 的內容,所以新增紀錄型別、改 payload 都不用動後端;只有客戶端的 zod schema 要改。
 
+**M3-A 實際建表**(`worker/migrations/0001_init.sql`)與上表的差異:
+
+- 不建 `members` 表:一人一家庭,以 `users.household_id` + `users.joined_at` 取代。
+- `households` 加 `last_rev`(家庭內 `rev` 計數)與 `ics_token`(固定訂閱網址代碼,unique,第 7.2 章);照片配額欄位、`passkeys`、`push_subscriptions` 等到 M3-B / M6 再加 migration。
+- `invites` 加 `revoked_at`(撤銷時間)。`household_id` 為空的邀請(建立新家庭)以 `created_by` 歸屬:列出、撤銷邀請與刪除家庭時以 `household_id = ? OR (household_id IS NULL AND created_by = ?)` 限定範圍。
+
 ### 16.4 登入
 
 **Google 登入(授權碼流程)**
 
 1. 前端導向 `/api/auth/google/start`,Worker 產生 `state`(存在短效 cookie)並重導向到 Google 授權頁。
-2. Google 回呼 `/api/auth/google/callback?code=&state=`,Worker 驗 `state`,以 client secret 換 token,驗證 ID token 的簽章、`aud`、`iss`、`exp`,取出 `sub`、`email`、`name`。
+2. Google 回呼 `/api/auth/google/callback?code=&state=`,Worker 驗 `state`,以 client secret 換 token,把 ID token 的 payload 以 UTF-8 解 base64url,驗 `aud`、`iss`、`exp`,取出 `sub`、`email`、`name`。**不驗簽章**,前提是 ID token 由 Worker 經 TLS 直接向 Google 的 token 端點取得;這個省略只適用於伺服器直取,日後原生 App 送來的 ID token 必須以 JWKS 驗簽。回呼任何一步失敗(state 不符、換 token 失敗、payload 不合格)都重導向 `/more/account?login=error`。
 3. 以 `google_sub` 找或建 users 列;建 sessions 列;回一個 `HttpOnly; Secure; SameSite=Lax` 的 session cookie,30 天,有使用即延長。
-4. 重導向回 App 首頁;若使用者尚無家庭,前端顯示「輸入邀請連結」畫面。
+4. 重導向回 `state` cookie 帶的回程路徑(預設 `/`)並加 `?login=ok`;若使用者尚無家庭,帳號頁顯示「建立我的家庭」與「我有邀請連結」。
 
 Google Cloud 端只需建一個 OAuth Client(Web 類型),填入 Worker 網址的 callback,免費、不綁卡。Client secret 放 Worker secret。
 
@@ -740,7 +753,7 @@ Google Cloud 端只需建一個 OAuth Client(Web 類型),填入 Worker 網址的
 
 - session id 為 32 bytes 隨機值,cookie 只存 id;伺服器查 sessions 表。
 - 每次請求更新 `last_seen_at`;超過 30 天未用即失效。
-- 「登出所有裝置」刪除該使用者所有 sessions 列。
+- 「登出所有裝置」刪除該使用者所有 sessions 列(M3-B);M3-A 只有「登出這台裝置」(`POST /api/auth/logout`),登出過程中的 401 不顯示「登入已過期」提示。
 
 ### 16.5 邀請制家庭
 
@@ -772,17 +785,19 @@ Google 登入成功
 
 **客戶端**
 
-- 每張表的列多 `dirty: 0 | 1` 與 `rev: number`。Repository 的每次寫入把該列 `dirty = 1`、`updatedAt = now`。
+- `pets`、`records`、`schedules` 的列多 `dirty: 0 | 1` 與選填的 `rev`(Dexie v5,`dirty` 有索引)。Repository 的每次寫入把該列 `dirty = 1`、`updatedAt = now`。`settings` 與 `photos` 不同步;同步用的 settings 鍵(`SYNC_SETTING_KEYS`)不進備份。
 - `settings.syncCursor` 存最後拉取到的 `rev`。
 - 觸發時機:App 開啟、任何寫入後 3 秒(debounce)、`online` 事件、每 5 分鐘(App 在前景時)。
-- 順序固定:先 push 再 pull。
+- 順序固定:先 push 再 pull。push 迴圈每輪取最多 500 筆 dirty 列送出,直到沒有 dirty 列為止;若某輪沒有任何列被接受、待上傳數也沒有減少就停止(避免同一批列空轉),最多 20 輪。pull 迴圈拉到 `done` 為止。
 
 **push:`POST /api/sync/push`**
 
 - 請求:`{ rows: SyncRow[] }`,每列 `{ table, id, updatedAt, deletedAt, data }`,一次最多 500 列;照片的 blob 不走這裡(見下)。
-- 伺服器對每列:若伺服器上沒有,或請求的 `updatedAt` 較新 → 寫入並指派新 `rev`(家庭內遞增計數,存在 households 表的 `last_rev` 欄位,以單一 D1 batch 交易更新);若伺服器較新 → 回傳伺服器版本,客戶端以之覆蓋本機。這就是 last-writer-wins,以 `updatedAt` 判定。
+- 請求以 zod 驗證,`updatedAt`、`deletedAt` 必須是 ISO 日期時間(`z.iso.datetime()`)。
+- 伺服器對每列:若伺服器上沒有,或請求的 `updatedAt` 較新 → 寫入並指派新 `rev`(家庭內遞增計數,存在 households 表的 `last_rev` 欄位,以單一 D1 batch 交易更新);`updatedAt` 相同 → 視為已同步,回既有 `rev`(算進 accepted),不寫;若伺服器較新 → 回傳伺服器版本,客戶端以之覆蓋本機。這就是 last-writer-wins,以 `updatedAt` 判定。
 - `records` 若帶 `occurrenceKey`:先查 `sync_unique`;已有不同 id 的列 → 回傳「已存在,請改用此 id」,客戶端刪除本機那筆、指向既有筆。這保證兩人同時打勾同一待辦只留一筆。
-- 回應:`{ accepted: [{table,id,rev}], replaced: SyncRow[], deduped: [{table, localId, serverId}] }`。客戶端把 accepted 的列 `dirty = 0`、填 `rev`。
+- 回應:`{ accepted: [{table,id,rev}], replaced: SyncRow[], deduped: [{table, localId, serverId}] }`。客戶端把 accepted 的列 `dirty = 0`、填 `rev`(只在該列 `updatedAt` 仍等於送出時的值才清,飛行中又改過的列下次再推)。
+- 已知且接受的限制:同一家庭兩個 push 同時進來時,「先讀現有列再 batch 寫入」之間有競態,可能讓同一 `occurrenceKey` 在伺服器留下兩筆;客戶端 `applyPulled` 遇到本機另一筆持有相同 `occurrenceKey` 時會刪掉本機那筆,所以畫面上仍只有一筆。
 
 **pull:`GET /api/sync/pull?since=<rev>&limit=500`**
 
@@ -790,7 +805,7 @@ Google 登入成功
 - 客戶端套用規則:本機該列不 dirty → 直接覆蓋;本機 dirty 且本機 `updatedAt` 較新 → 保留本機(下次 push 會贏);否則覆蓋並清 dirty。
 - `deletedAt` 有值 → 本機也標記 `deletedAt`(不物理刪除),UI 即消失。
 
-**照片**
+**照片(M3-B)**
 
 - 照片列(photos 表的 metadata)照一般列同步;blob 另走 `PUT /api/photos/:id`(body 為 JPEG,上限 300 KB,客戶端先壓縮)與 `GET /api/photos/:id`。
 - 上傳佇列:記錄寫入後照片列 `dirty = 1`,同步層在 push 之前先把未上傳的 blob 上傳;失敗保留在佇列,下次重試。
@@ -801,6 +816,7 @@ Google 登入成功
 
 - M3 上線時本機已有 M1、M2 的資料:登入並建立家庭後,同步層把所有列標 dirty 整批 push。
 - 加入既有家庭時,若本機有資料,提示「本機資料會併入這個家庭」或「先清空本機」,由使用者選;預設併入(寵物會多出來,可再封存)。
+- 「清空本機資料」(帳號頁,未登入也可用)清掉 `pets`、`records`、`photos`、`schedules` 與 settings(只保留 `account`);已登入時清空後立即重新同步,資料從伺服器拉回。
 
 **衝突的實際情境**
 

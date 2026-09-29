@@ -3,10 +3,12 @@
 寵物健康記錄 PWA。規劃文件:`docs/specs/狗狗健康記錄App-規劃文件-v3.md`;設計規範:`design-system/pet-health/MASTER.md`;實作計畫:`docs/superpowers/plans/`。
 
 ## 指令
-- `npm run dev` 開發;`npm run typecheck`、`npm run test`、`npm run build` 三者過了才 commit;`npm run test:e2e` 跑 Playwright(會先 build);`npm run deploy` 部署到 Cloudflare Workers。
+- `npm run dev` 開發:先套本機 D1 migration,再同時起 Vite 與 `wrangler dev`(port 8787,Vite 把 `/api`、`/ics` 轉過去;需 `.dev.vars`,範本 `.dev.vars.example`)。
+- `npm run typecheck`(前端與 `tsconfig.worker.json` 兩個 tsc 專案)、`npm run test`、`npm run build` 三者過了才 commit;`npm run test:e2e` 跑 Playwright(會先 build;preview 沒有 Worker,`/api/*` 不可用)。
+- `npm run deploy`:build 後先套 remote D1 migration,再部署到 Cloudflare Workers。
 
 ## 技術棧
-Vite 8、React 19、TypeScript 5、Tailwind v4(`@theme` token 在 `src/styles/tokens.css` 與 `src/index.css`)、shadcn/ui、React Router 8(`react-router`,沒有 `react-router-dom`;`RouterProvider` 從 `react-router/dom` 匯入)、Dexie 4、vite-plugin-pwa、Vitest 5 + fake-indexeddb、Playwright。
+Vite 8、React 19、TypeScript 5、Tailwind v4(`@theme` token 在 `src/styles/tokens.css` 與 `src/index.css`)、shadcn/ui、React Router 8(`react-router`,沒有 `react-router-dom`;`RouterProvider` 從 `react-router/dom` 匯入)、Dexie 4、vite-plugin-pwa、Vitest 5 + fake-indexeddb、Playwright;Worker 端 Hono + Cloudflare D1,測試用 Miniflare 當函式庫在 vitest 內跑(不用 `@cloudflare/vitest-pool-workers`)。
 
 ## 規則
 - 介面文字繁體中文;程式碼、註解、commit 英文。不做 i18n。
@@ -22,4 +24,7 @@ Vite 8、React 19、TypeScript 5、Tailwind v4(`@theme` token 在 `src/styles/to
 - 備份格式與驗證在 `src/domain/backup/`,任何資料表欄位變動要同步改 `schema.ts` 並加一個 Dexie `version()`。
 - 待辦不落地:排程用 `src/domain/schedule/occurrences.ts` 展開,`src/domain/todo/buildTodos.ts` 組成清單;打勾狀態只看 `records.occurrenceKey`,UI 一律經 `src/hooks/useTodos`。
 - IndexedDB 不能用 boolean 當索引(`schedules.active` 在 JS 端過濾);ICS 產生器在 `src/domain/ics/`,不加相依。
-- Worker 程式在 `worker/index.ts`(目前只有 `/ics` 回聲路由,其餘交給 Static Assets);Worker 只能以相對路徑引用 `src/domain/` 的純函式。行事曆走 `webcal://` 訂閱(`src/domain/ics/subscription.ts`),不走分享面板。
+- Worker 入口 `worker/index.ts`,路由在 `worker/app.ts`:`/api/*`、`/ics/<家庭代碼>`(D1 即時產生)與未登入用的 `/ics?d=` 回聲,其餘交給 Static Assets;service worker 的 `navigateFallbackDenylist` 排除 `/api/` 與 `/ics`,新增伺服器路由要一併排除。Worker 只能以相對路徑引用 `src/domain/` 的純函式。行事曆走 `webcal://` 訂閱(`src/domain/ics/subscription.ts`),不走分享面板。
+- Worker 在 `worker/`,Hono 路由;`/api/*` 一律先過 `requireSession`,每句 SQL 帶 `household_id`;D1 `IN` 查詢用 `chunkIn`;測試用 `worker/test/harness.ts` 的 Miniflare D1。
+- 同步:`pets`/`records`/`schedules` 每列有 `dirty`/`rev`,repo 每次寫入設 `dirty: 1`;判定規則在 `src/domain/sync/merge.ts` 與 `worker/sync/merge.ts`;引擎在 `src/sync/engine.ts`,UI 只經 `useAccount`/`useSyncStatus`;所有 API 呼叫走 `src/data/api.ts`。
+- 登入選配:未登入時所有功能照常;`settings` 與 `photos` 不同步。
