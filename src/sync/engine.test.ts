@@ -9,6 +9,8 @@ import { syncEngine } from "@/sync/engine";
 
 const t0 = "2026-09-24T09:00:00.000Z";
 const t9 = "2026-09-24T23:00:00.000Z";
+/** Later than any local edit made with the real clock, so the server row always wins. */
+const future = "2099-01-01T00:00:00.000Z";
 
 function json(body: unknown, status = 200) {
   return new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
@@ -77,7 +79,7 @@ describe("syncEngine", () => {
     server({
       push: () => ({
         accepted: [],
-        replaced: [serverPet(pet.id, 3, "伺服器版")],
+        replaced: [serverPet(pet.id, 3, "伺服器版", future)],
         deduped: [{ table: "records", localId: rec.id, serverId: "other" }],
       }),
     });

@@ -10,6 +10,8 @@ import type { ServerRow } from "@/domain/sync/types";
 const t0 = "2026-09-24T09:00:00.000Z";
 const t1 = "2026-09-24T10:00:00.000Z";
 const t2 = "2026-09-24T11:00:00.000Z";
+/** Earlier than any local edit made with the real clock, so a dirty local row always wins. */
+const past = "2000-01-01T00:00:00.000Z";
 
 function newPet(name = "小黑") {
   return petRepo.create({ name, species: "dog", sex: "unknown", chipHistory: [], anniversaries: [] });
@@ -57,7 +59,7 @@ describe("syncRepo", () => {
     await syncRepo.markClean([{ table: "pets", id: pet.id, rev: 1, updatedAt: pet.updatedAt }]);
     const dirtyPet = await newPet("本機新");
     await syncRepo.applyPulled(
-      [serverPet("new1", t1, 5), serverPet(pet.id, t2, 6, { name: "遠端改" }), serverPet(dirtyPet.id, t0, 7, { name: "遠端舊" })],
+      [serverPet("new1", t1, 5), serverPet(pet.id, t2, 6, { name: "遠端改" }), serverPet(dirtyPet.id, past, 7, { name: "遠端舊" })],
       7,
     );
     expect(await db.pets.get("new1")).toMatchObject({ name: "遠端", dirty: 0, rev: 5 });
