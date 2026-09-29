@@ -28,19 +28,22 @@ export function WipeLocalDialog({ open, onOpenChange, reason }: Props) {
 
   async function wipe() {
     setBusy(true);
+    // No sync may run while the tables are cleared; start() below re-records the household (wipe cleared it).
+    syncEngine.stop();
     try {
       await syncRepo.wipeLocal();
       close();
       toast.success("已清空本機資料");
       navigate("/");
-      // The household's data comes back now rather than on the next trigger.
-      if (accountStore.get().status === "ready") void syncEngine.syncNow();
     } catch (err) {
       console.error(err);
       toast.error("清空失敗,資料沒有變動");
     } finally {
       setBusy(false);
     }
+    // The household's data comes back now rather than on the next trigger.
+    const account = accountStore.get();
+    if (account.status === "ready") syncEngine.start(account.household.id);
   }
 
   return (
@@ -51,7 +54,7 @@ export function WipeLocalDialog({ open, onOpenChange, reason }: Props) {
           <DialogDescription>
             {reason ? `${reason} ` : ""}所有寵物、紀錄、照片與提醒都會從這台裝置刪除,無法復原。建議先
             <Link to="/more/backup" className="underline" onClick={close}>匯出備份</Link>
-            。若你已在家庭中,同步會把家庭的資料再下載回來。
+            。照片這一版還不會同步,清空後照片不會回來;其他資料會由同步重新下載。
           </DialogDescription>
         </DialogHeader>
         <Label className="flex min-h-11 cursor-pointer items-center gap-3 text-sm">

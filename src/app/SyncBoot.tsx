@@ -7,12 +7,14 @@ import { syncEngine } from "@/sync/engine";
 export function SyncBoot() {
   useEffect(() => {
     const cleanupAccount = accountStore.init();
-    let wasReady = false;
+    let runningFor: string | undefined; // household id the engine was started for
     const unsubscribe = accountStore.subscribe(() => {
-      const ready = accountStore.get().status === "ready";
-      if (ready && !wasReady) syncEngine.start();
-      if (!ready && wasReady) syncEngine.stop();
-      wasReady = ready;
+      const account = accountStore.get();
+      const next = account.status === "ready" ? account.household.id : undefined;
+      if (next === runningFor) return;
+      if (runningFor !== undefined) syncEngine.stop();
+      if (next !== undefined) syncEngine.start(next);
+      runningFor = next;
     });
     return () => {
       unsubscribe();

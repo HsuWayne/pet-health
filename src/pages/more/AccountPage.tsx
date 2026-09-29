@@ -36,6 +36,7 @@ export default function AccountPage() {
     try {
       const { household } = await api.post<{ household: AccountHousehold }>("/api/households", { name });
       await syncRepo.markAllDirty();
+      await syncRepo.setSyncHouseholdId(household.id);
       await accountStore.refresh();
       toast.success(`已建立「${household.name}」,開始同步`);
     } catch (err) {

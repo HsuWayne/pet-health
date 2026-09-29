@@ -91,13 +91,15 @@ describe("syncRepo", () => {
     expect(await db.pets.get(pet.id)).toBeUndefined();
   });
 
-  it("markAllDirty flags every row and resets the cursor", async () => {
+  it("markAllDirty flags every row and resets the cursor, leaving the synced household id alone", async () => {
     const pet = await newPet();
     await syncRepo.markClean([{ table: "pets", id: pet.id, rev: 1, updatedAt: pet.updatedAt }]);
     await settingsRepo.set(SETTING_KEYS.syncCursor, 9);
+    await syncRepo.setSyncHouseholdId("hA");
     await syncRepo.markAllDirty();
     expect((await db.pets.get(pet.id))?.dirty).toBe(1);
     expect(await syncRepo.getCursor()).toBe(0);
+    expect(await syncRepo.getSyncHouseholdId()).toBe("hA");
   });
 
   it("wipeLocal clears everything except the account cache", async () => {
@@ -106,11 +108,13 @@ describe("syncRepo", () => {
     await settingsRepo.set(SETTING_KEYS.account, { user: { id: "u" } });
     await settingsRepo.set(SETTING_KEYS.currentPetId, pet.id);
     await settingsRepo.set(SETTING_KEYS.syncCursor, 9);
+    await syncRepo.setSyncHouseholdId("hA");
     await syncRepo.wipeLocal();
     expect(await db.pets.count()).toBe(0);
     expect(await db.records.count()).toBe(0);
     expect(await settingsRepo.get(SETTING_KEYS.currentPetId, null)).toBeNull();
     expect(await syncRepo.getCursor()).toBe(0);
+    expect(await syncRepo.getSyncHouseholdId()).toBeNull();
     expect(await settingsRepo.get(SETTING_KEYS.account, null)).toEqual({ user: { id: "u" } });
   });
 });

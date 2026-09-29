@@ -82,7 +82,7 @@ export const syncRepo = {
     });
   },
 
-  /** Everything goes except the account cache (the user stays signed in). */
+  /** Everything goes except the account cache (the user stays signed in); syncHouseholdId goes too, a wiped device holds no household's data. */
   async wipeLocal(): Promise<void> {
     await db.transaction("rw", [db.pets, db.records, db.photos, db.schedules, db.settings], async () => {
       const account = await db.settings.get(SETTING_KEYS.account);
@@ -93,5 +93,14 @@ export const syncRepo = {
 
   getCursor(): Promise<number> {
     return settingsRepo.get<number>(SETTING_KEYS.syncCursor, 0);
+  },
+
+  /** The household this device's local data was last synced with. */
+  getSyncHouseholdId(): Promise<string | null> {
+    return settingsRepo.get<string | null>(SETTING_KEYS.syncHouseholdId, null);
+  },
+
+  setSyncHouseholdId(id: string): Promise<void> {
+    return settingsRepo.set(SETTING_KEYS.syncHouseholdId, id);
   },
 };

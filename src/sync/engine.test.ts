@@ -5,6 +5,7 @@ import { recordRepo } from "@/data/repos/recordRepo";
 import { SETTING_KEYS, settingsRepo } from "@/data/repos/settingsRepo";
 import { syncRepo } from "@/data/repos/syncRepo";
 import type { PullResponse, PushRequest, PushResponse, ServerRow } from "@/domain/sync/types";
+import { accountStore } from "@/sync/account";
 import { syncEngine } from "@/sync/engine";
 
 const t0 = "2026-09-24T09:00:00.000Z";
@@ -136,9 +137,49 @@ describe("syncEngine", () => {
     expect(syncEngine.getStatus().phase).toBe("offline");
     vi.stubGlobal("fetch", vi.fn(async () => json({ error: "internal", message: "boom" }, 500)));
     await syncEngine.syncNow();
-    expect(syncEngine.getStatus()).toMatchObject({ phase: "error", errorMessage: "boom" });
+    expect(syncEngine.getStatus()).toMatchObject({ phase: "error", errorMessage: "同步失敗" });
+    vi.stubGlobal("fetch", vi.fn(async () => new Response("<html>", { status: 502, headers: { "content-type": "text/html" } })));
+    await syncEngine.syncNow();
+    expect(syncEngine.getStatus()).toMatchObject({ phase: "error", errorMessage: "伺服器錯誤(502)" });
+    vi.stubGlobal("fetch", vi.fn(async () => json({ error: "bad_request", message: "rows" }, 400)));
+    await syncEngine.syncNow();
+    expect(syncEngine.getStatus()).toMatchObject({ phase: "error", errorMessage: "資料格式錯誤" });
     vi.stubGlobal("fetch", vi.fn(async () => json({ error: "unauthorized" }, 401)));
     await syncEngine.syncNow();
+    expect(syncEngine.getStatus().phase).toBe("idle");
+  });
+
+  it("a 403 no_household refreshes the account instead of reporting an error", async () => {
+    const refresh = vi.spyOn(accountStore, "refresh").mockResolvedValue({ status: "unknown" });
+    await petRepo.create({ name: "離開", species: "dog", sex: "unknown", chipHistory: [], anniversaries: [] });
+    vi.stubGlobal("fetch", vi.fn(async () => json({ error: "no_household" }, 403)));
+    await syncEngine.syncNow();
+    expect(refresh).toHaveBeenCalledOnce();
+    expect(syncEngine.getStatus().phase).toBe("idle");
+    refresh.mockRestore();
+  });
+
+  it("start() with no recorded household records it and syncs", async () => {
+    const { fetchMock } = server({});
+    syncEngine.start("hA");
+    await vi.waitFor(() => expect(syncEngine.getStatus().lastSyncedAt).toBeDefined());
+    expect(await syncRepo.getSyncHouseholdId()).toBe("hA");
+    expect(fetchMock).toHaveBeenCalled();
+  });
+
+  it("start() with another recorded household stops at householdChanged until resolved", async () => {
+    await syncRepo.setSyncHouseholdId("hA");
+    await petRepo.create({ name: "舊家", species: "dog", sex: "unknown", chipHistory: [], anniversaries: [] });
+    const { fetchMock } = server({ pull: () => ({ rows: [serverPet("remote", 1, "新家")], nextCursor: 1, done: true }) });
+    syncEngine.start("hB");
+    await vi.waitFor(() => expect(syncEngine.getStatus().phase).toBe("householdChanged"));
+    await syncEngine.syncNow();
+    expect(fetchMock).not.toHaveBeenCalled();
+
+    await syncEngine.resolveHouseholdChange("wipe", "hB");
+    expect(await syncRepo.getSyncHouseholdId()).toBe("hB");
+    expect((await db.pets.toArray()).map((p) => p.id)).toEqual(["remote"]);
+    expect(fetchMock).toHaveBeenCalled();
     expect(syncEngine.getStatus().phase).toBe("idle");
   });
 
@@ -146,7 +187,7 @@ describe("syncEngine", () => {
     // Leave setImmediate/queueMicrotask real: fake-indexeddb schedules its work with them.
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "setInterval", "clearInterval"] });
     const { fetchMock } = server({});
-    syncEngine.start();
+    syncEngine.start("hA");
     // Fake time alone cannot finish IndexedDB work; vi.waitFor polls in real time while advancing the fake clock.
     await vi.waitFor(() => expect(syncEngine.getStatus().lastSyncedAt).toBeDefined());
     const before = fetchMock.mock.calls.length;

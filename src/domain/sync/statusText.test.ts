@@ -10,4 +10,8 @@ describe("describeSync", () => {
     expect(describeSync({ phase: "idle", pendingCount: 0, lastSyncedAt: "2026-09-24T01:05:00.000Z" })).toMatch(/^已同步 \d{2}:\d{2}$/);
     expect(describeSync({ phase: "idle", pendingCount: 0 })).toBe("尚未同步");
   });
+
+  it("a household change wins over everything else", () => {
+    expect(describeSync({ phase: "householdChanged", pendingCount: 3, lastSyncedAt: "2026-09-24T01:05:00.000Z" })).toBe("家庭已變更,請到帳號頁處理");
+  });
 });

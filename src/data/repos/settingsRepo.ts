@@ -8,10 +8,11 @@ export const SETTING_KEYS = {
   syncCursor: "syncCursor",
   account: "account",
   lastSyncedAt: "lastSyncedAt",
+  syncHouseholdId: "syncHouseholdId",
 } as const;
 
 /** Device-level sync state; never part of a backup. */
-export const SYNC_SETTING_KEYS: string[] = [SETTING_KEYS.syncCursor, SETTING_KEYS.account, SETTING_KEYS.lastSyncedAt];
+export const SYNC_SETTING_KEYS: string[] = [SETTING_KEYS.syncCursor, SETTING_KEYS.account, SETTING_KEYS.lastSyncedAt, SETTING_KEYS.syncHouseholdId];
 
 export const settingsRepo = {
   async get<T>(key: string, fallback: T): Promise<T> {

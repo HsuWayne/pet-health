@@ -32,7 +32,18 @@ export default function JoinPage() {
   const petCount = useLiveQuery(() => petRepo.listAll().then((p) => p.length), []);
   const [load, setLoad] = useState<Load>({ kind: "loading" });
   const [merge, setMerge] = useState<Merge>("merge");
+  const [fromOtherHousehold, setFromOtherHousehold] = useState(false);
   const [busy, setBusy] = useState(false);
+  const inLine = navigator.userAgent.includes("Line/");
+
+  useEffect(() => {
+    // Local data synced with another household before: suggest starting clean.
+    void syncRepo.getSyncHouseholdId().then((id) => {
+      if (id === null) return;
+      setFromOtherHousehold(true);
+      setMerge("wipe");
+    });
+  }, []);
 
   const loadInfo = useCallback(async () => {
     try {
@@ -55,8 +66,10 @@ export default function JoinPage() {
         `/api/invites/${encodeURIComponent(token)}/accept`,
         name ? { name } : {},
       );
-      if (merge === "wipe") await syncRepo.wipeLocal();
+      // The wipe choice is only offered for a join invite; a "new" invite (name given) keeps local data.
+      if (merge === "wipe" && !name) await syncRepo.wipeLocal();
       else await syncRepo.markAllDirty();
+      await syncRepo.setSyncHouseholdId(household.id);
       await accountStore.refresh();
       toast.success(`${name ? "已建立" : "已加入"}「${household.name}」,開始同步`);
       navigate("/", { replace: true });
@@ -95,6 +108,7 @@ export default function JoinPage() {
               {account.status === "signedOut" && (
                 <>
                   <p className="text-sm text-muted-foreground">用 Google 帳號登入後就能加入;只取名稱與 Email。</p>
+                  {inLine && <p role="note" className="text-sm font-semibold text-destructive">LINE 內建瀏覽器無法登入 Google,請點右上角選單用 Safari 開啟。</p>}
                   <Button className="h-12 w-full rounded-pill text-base font-semibold" onClick={() => accountStore.signIn(`/join/${token}`)}>
                     <LogIn size={18} aria-hidden="true" />
                     用 Google 登入後繼續
@@ -112,7 +126,9 @@ export default function JoinPage() {
                 <>
                   {(petCount ?? 0) > 0 && (
                     <>
-                      <p className="text-sm text-muted-foreground">這台手機上已有 {petCount} 隻寵物的資料。</p>
+                      <p className="text-sm text-muted-foreground">
+                        這台手機上已有 {petCount} 隻寵物的資料。{fromOtherHousehold && "這台裝置的資料來自另一個家庭,建議清空。"}
+                      </p>
                       <ChoiceChips<Merge>
                         ariaLabel="本機資料"
                         options={[
