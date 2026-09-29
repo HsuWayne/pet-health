@@ -1,4 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { createApp } from "../app";
 import { createTestEnv, type TestEnv } from "./harness";
 
 describe("app skeleton", () => {
@@ -27,5 +28,15 @@ describe("app skeleton", () => {
   it("returns JSON 404 under /api and falls through to assets elsewhere", async () => {
     expect((await t.app.request("/api/nope", {}, t.env)).status).toBe(404);
     expect(await (await t.app.request("/anything", {}, t.env)).text()).toBe("asset");
+  });
+
+  it("answers an unexpected error with a bare internal code", async () => {
+    const app = createApp();
+    app.get("/api/boom", () => {
+      throw new Error("secret detail");
+    });
+    const res = await app.request("/api/boom", {}, t.env);
+    expect(res.status).toBe(500);
+    expect(await res.json()).toEqual({ error: "internal" });
   });
 });

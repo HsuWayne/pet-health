@@ -81,6 +81,21 @@ describe("POST /api/sync/push", () => {
     expect(again.body.accepted).toHaveLength(1);
   });
 
+  it("lets a row claim a key that another row in the same batch releases", async () => {
+    const k = "s9:2026-09-24:08:00";
+    await push([row("records", "a1", t1, { occurrenceKey: k })]);
+    const res = await push([row("records", "a1", t2, { occurrenceKey: k }, t2), row("records", "b2", t2, { occurrenceKey: k })]);
+    expect(res.body.deduped).toEqual([]);
+    expect(res.body.accepted.map((a) => a.id)).toEqual(["a1", "b2"]);
+    expect(await t.db.prepare("SELECT id FROM sync_unique WHERE key = ?").bind(k).first<{ id: string }>()).toEqual({ id: "b2" });
+  });
+
+  it("accepts timestamps with a UTC offset", async () => {
+    const { status, body } = await push([row("pets", "poffset", "2026-09-24T18:00:00.000+08:00")]);
+    expect(status).toBe(200);
+    expect(body.accepted).toHaveLength(1);
+  });
+
   it("keeps rev counters and rows per household", async () => {
     const c = await push([row("pets", "p1", t1, { name: "Cal 的貓" })], cal);
     expect(c.body.accepted).toEqual([{ table: "pets", id: "p1", rev: 1 }]);

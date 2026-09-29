@@ -42,7 +42,7 @@ export function createApp(): App {
   app.notFound((c) => (c.req.path.startsWith("/api/") ? c.json({ error: "not_found" }, 404) : c.env.ASSETS.fetch(c.req.raw)));
   app.onError((err, c) => {
     console.error(err);
-    return c.json({ error: "internal", message: err.message }, 500);
+    return c.json({ error: "internal" }, 500);
   });
   return app;
 }

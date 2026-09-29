@@ -49,7 +49,7 @@ inviteManageRoutes.post("/", async (c) => {
   await c.env.DB.prepare("INSERT INTO invites (token, household_id, created_by, expires_at) VALUES (?, ?, ?, ?)")
     .bind(token, mode === "join" ? user.householdId : null, user.id, expiresAt)
     .run();
-  const created: InviteCreated = { token, url: `${c.env.APP_ORIGIN}/join/${token}`, expiresAt };
+  const created: InviteCreated = { token, url: `${c.env.APP_ORIGIN}/join/${token}?openExternalBrowser=1`, expiresAt };
   return c.json(created, 201);
 });
 

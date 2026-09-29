@@ -24,8 +24,8 @@ export function toServerRow(r: StoredRow): ServerRow {
 const rowSchema = z.object({
   table: z.enum(SYNC_TABLES),
   id: z.string().min(1).max(64),
-  updatedAt: z.iso.datetime(),
-  deletedAt: z.iso.datetime().optional(),
+  updatedAt: z.iso.datetime({ offset: true }),
+  deletedAt: z.iso.datetime({ offset: true }).optional(),
   data: z.record(z.string(), z.unknown()),
 });
 const pushSchema = z.object({ rows: z.array(rowSchema).max(PUSH_LIMIT) });
@@ -65,6 +65,19 @@ async function loadUniqueOwners(db: D1Database, hid: string, keys: string[]): Pr
   return out;
 }
 
+/** Keys currently held by the given record ids. */
+async function loadOwnedKeys(db: D1Database, hid: string, ids: string[]): Promise<Map<string, string>> {
+  const out = new Map<string, string>();
+  for (const chunk of chunkIn(ids)) {
+    const { results } = await db
+      .prepare(`SELECT key, id FROM sync_unique WHERE household_id = ? AND table_name = 'records' AND id IN (${placeholders(chunk.length)})`)
+      .bind(hid, ...chunk)
+      .all<{ key: string; id: string }>();
+    for (const r of results) out.set(r.key, r.id);
+  }
+  return out;
+}
+
 export const syncRoutes = new Hono<AppEnv>();
 syncRoutes.use("*", requireSession, requireHousehold);
 
@@ -77,6 +90,16 @@ syncRoutes.post("/push", async (c) => {
 
   const existing = await loadExisting(db, hid, rows);
   const owners = await loadUniqueOwners(db, hid, rows.map(uniqueKeyOf).filter((k): k is string => k !== undefined));
+
+  // A row in this batch that is written and drops (delete) or moves its key frees that key for another row in the same batch.
+  const incoming = new Map(rows.filter((r) => r.table === "records").map((r) => [r.id, r]));
+  for (const [ownedKey, ownerId] of await loadOwnedKeys(db, hid, [...incoming.keys()])) {
+    const row = incoming.get(ownerId)!;
+    const prev = existing.get(`records/${row.id}`);
+    const key = uniqueKeyOf(row);
+    const newKeyFree = key === undefined || owners.get(key) === undefined || owners.get(key) === row.id;
+    if (key !== ownedKey && newKeyFree && decidePush(prev ? { updatedAt: prev.updated_at } : undefined, row, undefined) === "write") owners.delete(ownedKey);
+  }
 
   const accepted: PushAccepted[] = [];
   const replaced: ServerRow[] = [];
@@ -96,6 +119,9 @@ syncRoutes.post("/push", async (c) => {
     const n = writes.length;
     const statements: D1PreparedStatement[] = [db.prepare("UPDATE households SET last_rev = last_rev + ? WHERE id = ?").bind(n, hid)];
     const revIndex: number[] = [];
+    // Key releases run before any claim, so a key freed in this batch can be taken in the same batch.
+    const releases: D1PreparedStatement[] = [];
+    const claims: D1PreparedStatement[] = [];
     writes.forEach((row, i) => {
       revIndex.push(statements.length);
       // rev = (last_rev after the bump) - n + k, so concurrent pushes never share a number.
@@ -112,13 +138,14 @@ syncRoutes.post("/push", async (c) => {
       if (row.table === "records") {
         const key = uniqueKeyOf(row);
         if (key) {
-          statements.push(db.prepare("DELETE FROM sync_unique WHERE household_id = ? AND table_name = 'records' AND id = ? AND key <> ?").bind(hid, row.id, key));
-          statements.push(db.prepare("INSERT INTO sync_unique (household_id, key, table_name, id) VALUES (?, ?, 'records', ?) ON CONFLICT(household_id, key) DO UPDATE SET id = excluded.id").bind(hid, key, row.id));
+          releases.push(db.prepare("DELETE FROM sync_unique WHERE household_id = ? AND table_name = 'records' AND id = ? AND key <> ?").bind(hid, row.id, key));
+          claims.push(db.prepare("INSERT INTO sync_unique (household_id, key, table_name, id) VALUES (?, ?, 'records', ?) ON CONFLICT(household_id, key) DO UPDATE SET id = excluded.id").bind(hid, key, row.id));
         } else {
-          statements.push(db.prepare("DELETE FROM sync_unique WHERE household_id = ? AND table_name = 'records' AND id = ?").bind(hid, row.id));
+          releases.push(db.prepare("DELETE FROM sync_unique WHERE household_id = ? AND table_name = 'records' AND id = ?").bind(hid, row.id));
         }
       }
     });
+    statements.push(...releases, ...claims);
     const results = await db.batch<{ rev: number }>(statements);
     writes.forEach((row, i) => {
       accepted.push({ table: row.table, id: row.id, rev: results[revIndex[i]].results[0].rev });

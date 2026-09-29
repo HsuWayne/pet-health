@@ -30,7 +30,7 @@ describe("invites", () => {
   it("creates a join invite with a 7-day expiry and a public info view", async () => {
     const { res, body } = await invite("join");
     expect(res.status).toBe(201);
-    expect(body.url).toBe(`http://localhost:5173/join/${body.token}`);
+    expect(body.url).toBe(`http://localhost:5173/join/${body.token}?openExternalBrowser=1`);
     expect(Date.parse(body.expiresAt) - Date.now()).toBeGreaterThan(6.9 * 24 * 3600 * 1000);
     const info = await t.app.request(`/api/invites/${body.token}`, {}, t.env);
     expect(info.status).toBe(200);
