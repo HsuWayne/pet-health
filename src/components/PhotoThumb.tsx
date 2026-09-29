@@ -15,16 +15,17 @@ export function PhotoThumb({ photoId, size = 64, alt = "照片", onClick }: Phot
   ) : (
     <Image size={20} aria-hidden="true" className="text-muted-foreground" />
   );
+  const title = url ? undefined : "照片在另一台裝置";
   const cls = "flex shrink-0 items-center justify-center overflow-hidden rounded-control bg-muted";
   if (!onClick) {
     return (
-      <div className={cls} style={{ width: size, height: size }}>
+      <div className={cls} title={title} style={{ width: size, height: size }}>
         {content}
       </div>
     );
   }
   return (
-    <button type="button" aria-label="查看照片" onClick={onClick} className={`${cls} cursor-pointer`} style={{ width: size, height: size }}>
+    <button type="button" aria-label="查看照片" onClick={onClick} className={`${cls} cursor-pointer`} title={title} style={{ width: size, height: size }}>
       {content}
     </button>
   );

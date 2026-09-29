@@ -22,3 +22,9 @@ export function subscriptionUrls(ics: string, host: string): SubscriptionUrls {
   const https = `https://${host}${path}`;
   return { webcal: `webcal://${host}${path}`, https, tooLong: https.length > MAX_SUBSCRIPTION_URL_CHARS };
 }
+
+/** M3: the Worker builds the calendar from the household's synced schedules on every fetch. */
+export function fixedSubscriptionUrls(host: string, token: string, petId?: string): SubscriptionUrls {
+  const path = `${ICS_ROUTE}/${token}${petId ? `?pet=${encodeURIComponent(petId)}` : ""}`;
+  return { webcal: `webcal://${host}${path}`, https: `https://${host}${path}`, tooLong: false };
+}

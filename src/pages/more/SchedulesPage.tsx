@@ -6,18 +6,22 @@ import { toast } from "sonner";
 import { TopBar } from "@/app/TopBar";
 import { BadgePermission } from "@/components/todo/BadgePermission";
 import { CategoryDot } from "@/components/CategoryDot";
+import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { EmptyState } from "@/components/EmptyState";
 import { ChoiceChips } from "@/components/form/ChoiceChips";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { api } from "@/data/api";
 import { scheduleRepo } from "@/data/repos/scheduleRepo";
 import type { Schedule } from "@/data/types";
 import { buildIcs } from "@/domain/ics/buildIcs";
-import { subscriptionUrls } from "@/domain/ics/subscription";
+import { fixedSubscriptionUrls, subscriptionUrls } from "@/domain/ics/subscription";
 import { ruleText } from "@/domain/schedule/ruleText";
+import { useAccount } from "@/hooks/useAccount";
 import { useCurrentPet } from "@/hooks/usePets";
 import { copyText, openWebcal } from "@/platform/calendarOpen";
 import { getRecordType } from "@/record-types";
+import { accountStore } from "@/sync/account";
 
 type Scope = "current" | "all";
 
@@ -49,6 +53,8 @@ export default function SchedulesPage() {
   const { pets, pet, loading } = useCurrentPet();
   const schedules = useLiveQuery(() => scheduleRepo.listAll(null), []);
   const [scope, setScope] = useState<Scope>("current");
+  const account = useAccount();
+  const [resetOpen, setResetOpen] = useState(false);
 
   if (loading || schedules === undefined) return <TopBar title="提醒設定" back />;
 
@@ -60,13 +66,29 @@ export default function SchedulesPage() {
 
   // The subscription URL carries the whole calendar, so it is rebuilt from the current scope on every render.
   const calendarName = effectiveScope === "all" || !pet ? "寵物健康記錄" : `${pet.name} 提醒`;
-  const urls = exportable.length > 0 ? subscriptionUrls(buildIcs({ schedules: exportable, pets: scopePets, now: new Date(), calendarName }), window.location.host) : null;
-  const canSubscribe = urls !== null && !urls.tooLong;
+  const fixed = account.status === "ready";
+  const urls = fixed
+    ? fixedSubscriptionUrls(window.location.host, account.household.icsToken, effectiveScope === "all" || !pet ? undefined : pet.id)
+    : exportable.length > 0
+      ? subscriptionUrls(buildIcs({ schedules: exportable, pets: scopePets, now: new Date(), calendarName }), window.location.host)
+      : null;
+  const canSubscribe = urls !== null && !urls.tooLong && (fixed || exportable.length > 0);
 
   async function copyUrl() {
     if (!urls) return;
     if (await copyText(urls.https)) toast.success("已複製訂閱網址");
     else toast.error("無法複製,請長按網址欄選取");
+  }
+
+  async function resetToken() {
+    try {
+      await api.post("/api/households/ics-token/reset");
+      await accountStore.refresh();
+      toast.success("已換新的訂閱網址,請重新加入行事曆");
+    } catch (err) {
+      console.error(err);
+      toast.error("重設失敗,請再試一次");
+    }
   }
 
   const addLink = (
@@ -96,7 +118,7 @@ export default function SchedulesPage() {
             <ol className="list-decimal space-y-1 pl-5 text-sm text-muted-foreground">
               <li>按下「加入行事曆」,行事曆會打開「加入訂閱行事曆」,網址已經填好,按「尋找」。</li>
               <li>看到名稱「寵物名 提醒」後,點下面的「訂閱詳細資訊」,把「移除提示」關掉,再完成加入。沒關的話行事曆不會通知。</li>
-              <li>修改排程後要重新加入:先在行事曆 App 取消訂閱舊的,再從第 1 步做一次。</li>
+              <li>{fixed ? "之後新增或修改排程,行事曆會自己更新,不用重新加入。" : "修改排程後要重新加入:先在行事曆 App 取消訂閱舊的,再從第 1 步做一次。"}</li>
             </ol>
             {urls?.tooLong && (
               <p role="alert" className="text-sm text-destructive">
@@ -118,6 +140,22 @@ export default function SchedulesPage() {
                 </Button>
               </div>
             </details>
+            {fixed && (
+              <>
+                <Button type="button" variant="ghost" className="h-11 w-full rounded-pill text-destructive" onClick={() => setResetOpen(true)}>
+                  重設訂閱網址
+                </Button>
+                <ConfirmDialog
+                  open={resetOpen}
+                  onOpenChange={setResetOpen}
+                  title="重設訂閱網址?"
+                  description="舊網址會立刻失效,你和家人都要重新加入行事曆。只有在連結外流時才需要這麼做。"
+                  confirmLabel="重設"
+                  destructive
+                  onConfirm={resetToken}
+                />
+              </>
+            )}
           </section>
         )}
 
