@@ -47,7 +47,11 @@ async function request<T>(method: string, path: string, body?: unknown): Promise
   }
   if (res.status === 204) return undefined as T;
   const isJson = (res.headers.get("content-type") ?? "").includes("application/json");
-  if (!isJson) throw new NetworkError(`non-json ${res.status}`);
+  // A 200 page that is not JSON is the SPA fallback (the API is not there); a failing non-JSON page is a server/proxy error.
+  if (!isJson) {
+    if (res.ok) throw new NetworkError(`non-json ${res.status}`);
+    throw new ApiError(res.status, `http_${res.status}`);
+  }
   if (!res.ok) {
     const b = (await res.json().catch(() => ({}))) as Partial<ApiErrorBody>;
     if (res.status === 401) onUnauthorized?.();

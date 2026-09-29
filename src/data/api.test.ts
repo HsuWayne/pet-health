@@ -45,11 +45,18 @@ describe("api", () => {
     expect((err as ApiError).code).toBe("no_household");
   });
 
-  it("non-JSON responses (SPA fallback, proxies) and fetch failures are NetworkError", async () => {
+  it("a non-JSON 200 (SPA fallback) and fetch failures are NetworkError", async () => {
     vi.stubGlobal("fetch", vi.fn(async () => new Response("<html>", { status: 200, headers: { "content-type": "text/html" } })));
     await expect(api.get("/api/me")).rejects.toBeInstanceOf(NetworkError);
     vi.stubGlobal("fetch", vi.fn(async () => { throw new TypeError("Failed to fetch"); }));
     await expect(api.get("/api/me")).rejects.toBeInstanceOf(NetworkError);
+  });
+
+  it("a non-JSON error page (proxy 502) is an ApiError with an http_ code", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => new Response("<html>Bad Gateway</html>", { status: 502, headers: { "content-type": "text/html" } })));
+    const err = await api.get("/api/me").catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(ApiError);
+    expect(err).toMatchObject({ status: 502, code: "http_502" });
   });
 
   it("sends the bearer token when one is set", async () => {

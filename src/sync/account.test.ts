@@ -56,6 +56,9 @@ describe("accountStore", () => {
     vi.stubGlobal("fetch", vi.fn(async () => json({ error: "internal" }, 500)));
     await accountStore.refresh();
     expect(accountStore.get().status).toBe("ready");
+    vi.stubGlobal("fetch", vi.fn(async () => new Response("<html>", { status: 502, headers: { "content-type": "text/html" } })));
+    await accountStore.refresh();
+    expect(accountStore.get().status).toBe("ready");
   });
 
   it("a 401 signs out, clears the cache and toasts once if the user had been signed in", async () => {
