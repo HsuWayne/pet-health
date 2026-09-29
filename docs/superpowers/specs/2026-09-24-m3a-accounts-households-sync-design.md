@@ -47,7 +47,7 @@ M3 依 2026-09-24 的決定拆成兩段。本文件只涵蓋 **M3-A**;M3-B(第 1
 | 拆段 | M3-A(本文件)先做可獨立上線的主線;M3-B 做照片、Passkey、刪除帳號、速率限制 |
 | 登入選配 | 未登入時 App 與現在完全相同;「更多 → 帳號與同步」登入後才啟用同步與固定訂閱網址 |
 | 測試資料 | iPhone 上的本機資料為測試資料,可上傳;事後用「刪除家庭」與「清空本機資料」全部清掉 |
-| 伺服器測試 | `@cloudflare/vitest-pool-workers`,在 workerd 內跑 Hono app 與本機 D1 |
+| 伺服器測試 | `@cloudflare/vitest-pool-workers`,在 workerd 內跑 Hono app 與本機 D1(實作改用 Miniflare 函式庫,見 11.1) |
 | 待上傳追蹤 | 每列加 `dirty`、`rev`(Dexie v5),不另開 outbox 表 |
 | Google 登入 | 自己寫授權碼流程,不裝 OAuth 套件;ID token 由 Worker 經 TLS 直接向 Google 取得,只驗 `iss`、`aud`、`exp` 不驗簽章(這個省略**只**適用於伺服器直取;日後原生 App 送來的 ID token 必須以 JWKS 驗簽) |
 | 上架預留 | `requireSession` 接受 cookie 或 Bearer;所有前端 API 呼叫走 `src/data/api.ts`;`state` 帶 `return` 欄位 |
@@ -297,6 +297,8 @@ SPA 路由,在 `AppShell` 之外(沒有 Tab 列),不需登入即可開。
 ## 11. 測試
 
 ### 11.1 Worker(`@cloudflare/vitest-pool-workers`)
+
+> **實作註記**:`@cloudflare/vitest-pool-workers` 0.22 需要 vitest `^4.1`,專案是 vitest 5,所以也不採下段「獨立 vitest 版本」的備案,改為在 vitest 5 內把 Miniflare 當函式庫使用(`worker/test/harness.ts`,真的 D1),Hono app 以 `app.request` 呼叫;下列測試項目不變。
 
 根 `vitest.config.ts` 改為 `test.projects`:既有 `src/**`(jsdom + fake-indexeddb)與 `worker/**`(`defineWorkersProject`,`wrangler.configPath`,`miniflare.d1Databases`);setup 用 `applyD1Migrations`。計畫第一個 Worker 任務先確認套件支援專案的 vitest 5;不支援時 worker 專案改用獨立設定與相容的 vitest 版本,以 `npm run test:worker` 執行並納入 `npm run test`。用 Hono `app.request` 打完整路由,Google 端點以 fetch mock 取代:
 - 登入:state 不符 → error 重導;成功 → users 列、session cookie、`GET /api/me`。

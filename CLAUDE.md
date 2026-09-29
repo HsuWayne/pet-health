@@ -24,7 +24,7 @@ Vite 8、React 19、TypeScript 5、Tailwind v4(`@theme` token 在 `src/styles/to
 - 備份格式與驗證在 `src/domain/backup/`,任何資料表欄位變動要同步改 `schema.ts` 並加一個 Dexie `version()`。
 - 待辦不落地:排程用 `src/domain/schedule/occurrences.ts` 展開,`src/domain/todo/buildTodos.ts` 組成清單;打勾狀態只看 `records.occurrenceKey`,UI 一律經 `src/hooks/useTodos`。
 - IndexedDB 不能用 boolean 當索引(`schedules.active` 在 JS 端過濾);ICS 產生器在 `src/domain/ics/`,不加相依。
-- Worker 入口 `worker/index.ts`,路由在 `worker/app.ts`:`/api/*`、`/ics/<家庭代碼>`(D1 即時產生)與未登入用的 `/ics?d=` 回聲,其餘交給 Static Assets;service worker 的 `navigateFallbackDenylist` 排除 `/api/` 與 `/ics`,新增伺服器路由要一併排除。Worker 只能以相對路徑引用 `src/domain/` 的純函式。行事曆走 `webcal://` 訂閱(`src/domain/ics/subscription.ts`),不走分享面板。
-- Worker 在 `worker/`,Hono 路由;`/api/*` 一律先過 `requireSession`,每句 SQL 帶 `household_id`;D1 `IN` 查詢用 `chunkIn`;測試用 `worker/test/harness.ts` 的 Miniflare D1。
-- 同步:`pets`/`records`/`schedules` 每列有 `dirty`/`rev`,repo 每次寫入設 `dirty: 1`;判定規則在 `src/domain/sync/merge.ts` 與 `worker/sync/merge.ts`;引擎在 `src/sync/engine.ts`,UI 只經 `useAccount`/`useSyncStatus`;所有 API 呼叫走 `src/data/api.ts`。
+- Worker 在 `worker/`,Hono 路由;入口 `worker/index.ts`,路由在 `worker/app.ts`:`/api/*`、`/ics/<家庭代碼>`(D1 即時產生)與未登入用的 `/ics?d=` 回聲,其餘交給 Static Assets;service worker 的 `navigateFallbackDenylist` 排除 `/api/` 與 `/ics`,新增伺服器路由要一併排除。Worker 只能以相對路徑引用 `src/domain/` 的純函式。行事曆走 `webcal://` 訂閱(`src/domain/ics/subscription.ts`),不走分享面板。
+- Worker API:`/api/*` 預設先過 `requireSession`(同步與家庭 API 再加 `requireHousehold`);只有 `/api/health`、`/api/auth/google/*`、`GET /api/invites/:token` 公開。讀寫家庭資料(`sync_rows`、`sync_unique`、成員、邀請)的 SQL 一律以 session 的 `household_id` 限定範圍;無家庭的邀請以 `household_id = ? OR (household_id IS NULL AND created_by = ?)`;D1 `IN` 查詢用 `chunkIn`。測試用 `worker/test/harness.ts` 的 Miniflare D1。
+- 同步:`pets`/`records`/`schedules` 每列有 `dirty`/`rev`,repo 每次寫入設 `dirty: 1`;判定規則在 `src/domain/sync/merge.ts` 與 `worker/sync/merge.ts`;引擎在 `src/sync/engine.ts`;UI 讀狀態只經 `useAccount`/`useSyncStatus`;動作呼叫 `accountStore`(`src/sync/account.ts`)或 `syncEngine.syncNow()`;所有 API 呼叫走 `src/data/api.ts`。
 - 登入選配:未登入時所有功能照常;`settings` 與 `photos` 不同步。
