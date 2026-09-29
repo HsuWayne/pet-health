@@ -4742,3 +4742,84 @@ Run: `npm run typecheck && npm run test && npm run build && npm run test:e2e` �
 git add docs/superpowers/plans/2026-09-24-m3a-accounts-households-sync.md
 git commit -m "docs: M3-A execution log"
 ```
+
+## 執行紀錄(2026-09-24 → 2026-09-29)
+
+依 `.superpowers/sdd/2026-09-24-m3a-accounts-households-sync/progress.md`(SDD ledger)整理。分支:`main`,起始 commit `2dd2b93`,Task 18 完成於 `e3fbfe3`。
+
+### 各 Task 摘要
+
+| Task | commit 範圍 | 修正輪數 | 審查驅動的修正(一句話) |
+|---|---|---|---|
+| 1 Worker 骨架、D1 migration、測試環境 | `2dd2b93..5c9c62a` | 0 | 無(review clean) |
+| 2 Session 層與 `/api/me`、登出 | `5c9c62a..3b6de89` | 0 | 無(review clean) |
+| 3 Google 登入(授權碼流程) | `3b6de89..d745575` | 1 | UTF-8 id_token 解碼 + 失敗一律導回 `login=error` |
+| 4 `api.ts`、最小帳號頁,部署與實測 1 | `d745575..a492da8` | 2 | workbox `navigateFallbackDenylist`(含 `/ics?d=` 的 regex 修正) |
+| 5 家庭 API | `a492da8..10bf675` | 1 | `invites` 刪除改用 `household_id` 範圍限定 |
+| 6 邀請 API | `10bf675..bc7f16e` | 1 | 邀請 list/revoke 改依 household 範圍限定 |
+| 7 同步型別、`decidePush` 與 push 路由 | `bc7f16e..d586769` | 1 | `updatedAt`/`deletedAt` 加 zod ISO 格式驗證 |
+| 8 pull 路由與跨家庭隔離 | `d586769..0453e29` | 0 | 無(review clean) |
+| 9 固定訂閱網址 `GET /ics/:token` | `0453e29..e22474e` | 0 | 無(review clean) |
+| 10 客戶端資料模型 v5、repo 寫入規則、備份格式 | `e22474e..09c962e` | 0 | 無(review clean) |
+| 11 `decideApply` 與 `syncRepo` | `09c962e..f64229a` | 0 | 無(review clean) |
+| 12 `accountStore` 與 `useAccount` | `f64229a..46ef641` | 1 | `signingOut` 旗標抑制登出時誤導性的「登入已過期」toast |
+| 13 同步引擎、`useSyncStatus`、啟動接線 | `46ef641..7fd5eff` | 0 | 無(review clean) |
+| 14 帳號與同步頁、清空本機、隱私頁、更多頁三列 | `7fd5eff..35b79c9` | 1 | 清空本機勾選框在每個離開路徑重置 + 清空後立即重新同步 |
+| 15 家庭與成員頁 | `35b79c9..c551c7d` | 0 | 無(review clean) |
+| 16 加入頁 `/join/:token` | `c551c7d..a68846a` | 0 | 無(review clean) |
+| 17 提醒設定頁改用固定網址、重設訂閱、照片佔位 | `a68846a..4dc9b48` | 0 | 無正式修正輪(review clean);審查前已自行修正,讓 LWW 測試脫離時鐘依賴(follow-up commit `4dc9b48`) |
+| 18 e2e 與文件 | `4dc9b48..e3fbfe3` | 1 | `CLAUDE.md` 規則用詞更精確(去除誇大)+ spec §11.1 的 Miniflare 註記修正 |
+
+### 審查後修正
+
+以下缺陷是計畫文字本身的問題,由審查發現、經 ruling 確認後修正(而非單純照抄計畫):
+
+- **Task 3**:`atob` 解碼 id_token 會弄壞非 ASCII 顯示名稱 → 改為 UTF-8 安全解碼;OAuth callback 任何失敗都要導回 `/more/account?login=error`,原計畫程式碼在 token endpoint 網路錯誤時回傳 JSON 500,已改為導頁。
+- **Task 4**:計畫沒有替 `vite-plugin-pwa` 的 workbox 設定 `navigateFallbackDenylist`,導致 Service Worker 會把 `/api/auth/*` 與 `/ics` 的導覽請求擋下改回 `index.html`;第一輪修正加了 denylist,第二輪把 `/ics` 的 regex 從 `/^\/ics(\/|$)/` 修正為 `/^\/ics(?:\/|\?|$)/`,因為實際訂閱網址帶 query(`/ics?d=...`)。
+- **Task 5、6**:邀請刪除/查詢/撤銷的 SQL 未依 `household_id` 範圍限定,會跨家庭刪到或漏掉別的家庭的邀請列;兩處都改成 `household_id = ? OR (household_id IS NULL AND created_by = ?)` 的範圍限定寫法。
+- **Task 7**:push 時 `updatedAt`/`deletedAt` 只檢查非空字串,非 ISO 格式的值會被存入且往後每次 push 都判定為 `replaced`;改為 zod `z.iso.datetime()` 驗證,不合格回 400。
+- **Task 12**:`signOut()` 在 session 已過期時會經全域 401 handler 觸發 `expire()`,連帶跳出誤導性的「登入已過期」toast;加 `signingOut` 旗標抑制該 toast(狀態仍會正確結束在 signedOut)。
+- **Task 14**:`WipeLocalDialog` 的確認勾選框在「取消」「先匯出備份」「清空成功」等路徑都沒有重置,下次開啟會跳過確認閘;改為統一經由 `close()` 重置 `agreed`。同一輪也追加清空成功後呼叫 `syncEngine.syncNow()`,因為對話框文案承諾「立即重新下載」。
+- **Task 17(follow-up)**:Task 13/11 遺留的與實際時鐘掛鉤的測試(`engine.test.ts`、`syncRepo` 的 keepLocal 測試)在日期跨過 2026-09-24 後開始失敗;commit `4dc9b48` 把這些 LWW 測試改為與掛鐘時間無關。
+- **Task 18**:`CLAUDE.md` 的三條規則描述誇大於實際程式碼——「`/api/*` 一律先過 `requireSession`」漏了 health、`auth/google/*`、`GET invites/:token` 是公開路由;「每句 SQL 帶 `household_id`」漏了 session/user/token 查詢與 NULL-household 的 OR 分支;「UI 只經 `useAccount`/`useSyncStatus`」漏了頁面直接呼叫 `accountStore`/`syncEngine` 觸發動作的情況——三條都改寫為審查者提出的精確用詞;同輪也修正 spec §11.1(測試環境是 Miniflare-as-library,不是 vitest-pool-workers)。
+
+### 接受的限制
+
+- 照片不同步(`photoIds` 指向另一台裝置沒有的照片時,UI 顯示「照片在另一台裝置」佔位,不下載;M3-B 才做)。
+- 裝置間時鐘偏差:LWW(last-writer-wins)判定完全依賴各裝置回報的 `updatedAt`,系統不做時鐘校正。
+- `accepted`(已同步)且 `updatedAt` 完全相同時不重寫,節省頻寬,但代表极端情境下的「同一毫秒兩筆不同內容」不會被偵測為衝突。
+- Task 7 ruling 擱置的併發 push race:兩個裝置幾乎同時 push 同一 `occurrenceKey` 時,read-then-batch 模式可能讓兩筆都寫入,或較舊的 `updatedAt` 覆蓋較新的;已知代價是同一家庭內偶發的重複打勾/取消記錄,會被下一次 tick/untick 清掉;修法(server 端條件式 upsert 或 per-household 序列化)留到最終整體審查或 M3-B。
+- commit trailer 掛名:Task 1(`5c9c62a`)、11(`f64229a`)、14(`eb20e7c`)、18(`da9ef4b`、`e3fbfe3`)的 Co-Authored-By 掛名 Claude Opus 5.5;經 ruling 保留原樣,不因掛名改動而重寫歷史(cost if wrong 僅一行 trailer 的美觀問題)。Task 17 的兩個 commit(`9a99d5e`、`4dc9b48`)實際掛名 Claude Fable 5.1。
+
+### 待最終審查分級的 minor(已知,尚未分級)
+
+- **Task 1**:缺 `worker/tsconfig.json`(編輯器對 `worker/**` 誤報 D1Database 型別錯誤);`/ics` 的 400 分支(缺 `d`、`d` 格式錯)未測;非 GET `/ics` 落到 ASSETS 而非計畫要求的回聲;500 handler 把 `err.message` 回給前端(計畫本身如此規定);測試 harness 寫死 `0001_init.sql` 並以 `;` 切分 SQL。
+- **Task 2**:session 測試只驗 `last_seen_at` 未驗 `expires_at`;有 cookie 時永遠不考慮 Bearer(僅原生殼層情境有影響);session 有效但使用者列遺失時回 401 卻沒清孤兒 session 列;登出擋在 `requireSession` 後,過期 cookie 不會被清除(計畫本身如此規定);缺 Secure flag 與 `requireHousehold` 403 測試。
+- **Task 3**:「同一 google sub」測試依賴前一測試留下的列;`safeReturnPath` 缺 `javascript:`/空字串測試;缺遺失或格式錯的 state cookie 測試;測試標題漏了 issuer 案例;多餘的 `payload.email!` non-null assertion。
+- **Task 4**:`api.ts` 對 2xx 空 body 會丟原始 `SyntaxError`(未把 205 當 204 處理);缺 `api.delete`/`isOffline` 測試;全域 401 handler 也會在 AccountPage 預期中的登出 401 上觸發,留給 Task 14/15 處理;缺暫時版 AccountPage 錯誤狀態的測試。
+- **Task 5**:leave/delete/create 的「先讀後寫」可能 race 出孤兒 household(建議改條件式 UPDATE + 檢查 `meta.changes`);JSON body 為 `null` 回 500 而非 400;delete 測試只算全表筆數,未斷言跨家庭隔離;測試彼此順序相依;401 先於 404(屬計畫預期行為)。
+- **Task 6**:輸家 accept 永遠回報 `status: "used"`(實際可能是 revoked/expired/409);household 的 INSERT SQL 在 `invites.ts` 與 `model.ts` 重複;缺併發 `Promise.all` accept 的測試;缺 new-mode 邀請的 `InviteInfo` 省略 `householdName`、或輸家不建立 household 列的測試。
+- **Task 7**:同一批次內相同 `(table, id)` 重複時兩筆都被接受、第一筆的 rev 對應消失(client 不會送重複);同批次的 key 釋放/宣告用 push 前的 owners 快照;較舊的刪除會被判定為 `replaced`(依賴 client 在刪除時把 `updatedAt` 蓋成 now,Task 10/11 的約定);500 列測試約 12.5 秒接近逾時,已給獨立 timeout 但仍值得關注;測試中有多餘 `console.info` 雜訊;`data.id`/`data.updatedAt` 未與欄位互相核對;`toServerRow` 的 `JSON.parse` 沒有防護。
+- **Task 8**:`intParam` 對超過 `MAX_SAFE_INTEGER` 位數字串有精度損失(不可觸及情境);缺 `since=1.5` 與 `limit` 剛好等於列數時多一頁空頁的測試。
+- **Task 9**:`?pet=` 指到不存在或已封存的寵物時,回傳只有家庭名稱的空行事曆(brief 允許此行為);`ics.test` 未檢查 push 狀態碼;缺空家庭測試;測試中更新 `households.ics_token` 的 SQL 沒有 `WHERE`。
+- **Task 10**:`softDelete` 測試沒有斷言 `updatedAt` 有被更新;`SYNC_SETTING_KEYS` 型別是可變 `string[]`;`backupRepo` 遺失一則「Dexie 交易會自動回滾」的註解;`upgrade-*` 測試建立的資料庫沒有刪除。
+- **Task 11**:`applyPulled` 只從 `data` 欄位存 `updatedAt`/`deletedAt`,不看頂層欄位(計畫本身如此規定);拉到的頁面若含未知資料表,會在交易內丟例外導致同步卡住(worker 端已驗證不會發生);`keepLocal` 測試依賴晚於 `2026-09-24T09:00Z` 的實際時鐘(建議改用固定過去時間戳);毫秒級的 in-flight guard 值得補註解;`markAllDirty`(records/schedules)、`wipeLocal`(photos/schedules)、rev 剝離、資料中殘留 dirty/rev 等情境測試覆蓋率有缺口。
+- **Task 12**:進行中的 `refresh()` 可能在 `signOut()`/`expire()` 之後覆寫 `signedOut`(建議加世代計數器);並發 refresh 的順序未定義;每次 refresh 即使結果未變也會通知訂閱者;`signOut()` 在 `NetworkError` 時會往外丟(UI 需自行 toast);idempotency 測試沒有等待可見度 refresh 完成;cleanup 後重新初始化未測;`useCache` 命名容易被誤認成 React hook。
+- **Task 13**:`liveQuery` 的基準比對用 `status.pendingCount`,可能讓恰好落在 `run()` 最後一次 `countDirty` 之前的寫入等到下一次觸發才同步(建議改用獨立的 `lastSeenCount`);`start()` 遇到既有 dirty 列時會多跑一次多餘的 debounced sync;最後一個 engine 測試可能讓 IndexedDB 工作洩漏到測試結束之後;500 情境測試會印出預期中的 `console.error` 堆疊;e2e preview 模式下 `/api/me` 的 `ECONNREFUSED` 是已知雜訊(可選用 `page.route` 消音)。
+- **Task 14**:`createHousehold` 成功後若後續步驟失敗,仍會誤顯示「建立失敗」;`noHousehold` 狀態缺「清空本機資料」入口(brief 有提到);`SyncStatusCard`/`PrivacyPage` 重複了同一段 Card 外殼 class;`/more/household` 連結先於 Task 15 才建立的路由(不影響最終結果);清空對話框勾選重置目前只有暫時性 Playwright 規格驗證,缺永久單元測試。
+- **Task 15**:`shareText` 在 `await` 完 POST 之後呼叫,可能錯過 iOS 的使用者互動時間窗(`NotAllowedError` → 顯示失敗 toast,複製按鈕可回復;需 iPhone 實機驗證);待處理邀請的複製按鈕用 `window.location.origin` 重建網址(`InvitePending` 本身沒有 url);撤銷按鈕缺進行中防護;離開/刪除後 `refresh()` 失敗會誤顯示「離開/刪除失敗」;家庭名稱 `h2` 缺 `break-words`;頁面缺元件測試。
+- **Task 16**:加入成功後若本機操作(`wipeLocal`/`markAllDirty`)失敗,會誤顯示「加入失敗」;加入成功後 `refresh()` 遇 `NetworkError` 會停留在 `noHousehold` 直到下次可見度 refresh(可考慮直接用 accept 回應建構狀態);行內的「家庭與成員」連結小於 44px 觸控目標。
+- **Task 17**:重設訂閱代碼成功的 toast,可能在 `refresh()` 因網路問題退回快取的舊 `icsToken` 時仍照樣顯示成功。
+- **Task 18**:dev script 用詞不夠精確(Vite 是立即啟動、migration 只先於 wrangler 執行,而非全域皆然);兩條 Worker 規則描述有重疊;e2e 清空測試沒有驗證清空前「小黑」這筆測試資料確實存在過。
+
+### M3-B 起點
+
+依 spec `docs/superpowers/specs/2026-09-24-m3a-accounts-households-sync-design.md` 第 14 章,M3-B(下一份 spec)的範圍:
+
+- 照片 blob 上傳/下載佇列與 R2
+- 照片配額與用量顯示
+- Passkey / Face ID(含 WebAuthn 套件在 Workers 上的實測)
+- 登出所有裝置
+- 刪除帳號 `DELETE /api/me`(Apple 5.1.1(v))
+- 登入路由速率限制
+- R2 延遲實測
