@@ -4823,3 +4823,15 @@ git commit -m "docs: M3-A execution log"
 - 刪除帳號 `DELETE /api/me`(Apple 5.1.1(v))
 - 登入路由速率限制
 - R2 延遲實測
+
+### 最終審查後修正(2026-09-29)
+
+依 `.superpowers/sdd/2026-09-24-m3a-accounts-households-sync/final-fix-brief.md`:
+
+- **A(客戶端)**:新增 `settings.syncHouseholdId`(不進備份,`wipeLocal()` 會清掉)記錄這台裝置同步過的家庭;`syncEngine.start(householdId)` 先比對,不同時停在 `householdChanged`,由帳號頁「併入並上傳/清空並重新下載」經 `resolveHouseholdChange()` 解除;建立家庭與接受邀請在 `refresh()` 前寫入 id;`SyncBoot` 在家庭 id 改變時 stop/start;加入頁在裝置來自別的家庭時預設「清空」;清空對話框先停引擎再清、清完以 `start()` 重啟,並說明照片不會回來;push/pull 收到 403 `no_household` 時改為 refresh 帳號,錯誤碼對應中文訊息。
+- **B(伺服器)**:push 在判定前先載入本批 record 目前持有的 `sync_unique` key,本批中被刪除或改 key 且會寫入的列先釋放,讓同批另一列能宣告同一 key(`sync_unique` 的 DELETE 全部排在 INSERT 之前);500 只回 `{ error: "internal" }`;`updatedAt`/`deletedAt` 接受時區位移;邀請網址加 `?openExternalBrowser=1`,加入頁在 LINE 內建瀏覽器顯示改用 Safari 的提示。
+- **C(api.ts)**:非 JSON 的 200 才算 `NetworkError`(SPA fallback);非 JSON 的錯誤頁改丟 `ApiError(status, "http_<status>")`,`accountStore.refresh()` 照樣退回快取。
+- **`PERIOD_MS` 改為 30 秒**:spec 1.3 的驗收(變更 30 秒內出現在另一台)優先於 §7 寫的 5 分鐘。
+- **併發 push race 的更正說明**(M3-B 前置):遠端刪除的列在 `applyPulled` 會跳過 twin 檢查,因此新裝置上可能留下一筆孤兒打勾;在毫秒級視窗內,較舊的 `updatedAt` 仍可能覆蓋較新的。修法與 server 端條件式 upsert / per-household 序列化一起列為 M3-B 的前置工作。
+- **使用者步驟 I7**:iPhone 驗收前先做一次合成的 500 列 push 並開 `wrangler tail` 觀察;若出現 CPU 超限,把 `PUSH_LIMIT` 改成 100。
+- **spec 用詞落差**:§8.1 的 init 實際在 `SyncBoot`(`src/app/SyncBoot.tsx`);§3.1 的 app 實際在 `worker/app.ts`。
