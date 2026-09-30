@@ -504,9 +504,15 @@ pet-health-backup-2026-09-17.zip
 
 **第一週必做的實測**:iOS 主畫面 Web App 內 Google 重導向登入能否回到 App(結果只影響帳號頁文案)。
 
-#### M3-B 照片、Passkey 與帳號管理
+#### M3-B 照片同步(2026-09-30 拆分)
 
-範圍(另寫 spec):照片 blob 上傳 / 下載佇列與 R2、照片配額與用量顯示;Passkey / Face ID(含 WebAuthn 套件在 Workers 上的實測,主畫面 Web App 內 Passkey 註冊與 Face ID 登入是否可用);登出所有裝置;刪除帳號 `DELETE /api/me`(Apple 5.1.1(v));登入路由速率限制;R2 延遲實測。
+設計文件 `docs/superpowers/specs/2026-09-30-m3b-photo-sync-design.md`。範圍:照片 blob 上傳 / 下載(顯示時才下載並快取)、Workers KV 儲存(免綁卡;儲存後端包在 `worker/photos/store.ts`,日後可換 R2)、每家庭配額 300 MB 與家庭頁用量、每日 Cron 清理孤兒照片、push 併發 race 的樂觀鎖修法。
+
+驗收:另一台裝置的時間軸與寵物頭像看得到照片;桌面新增帶照片的紀錄 30 秒內出現在 iPhone;刪掉紀錄後隔天用量下降;清空本機後照片在顯示時回來;兩支裝置同時打勾同一待辦只留一筆。
+
+#### M3-C Passkey 與帳號管理(另寫 spec)
+
+Passkey / Face ID(含 WebAuthn 套件在 Workers 上的實測,主畫面 Web App 內 Passkey 註冊與 Face ID 登入是否可用);登出所有裝置;刪除帳號 `DELETE /api/me`(Apple 5.1.1(v));登入路由速率限制;是否改成只有受邀者才能建立家庭。
 
 ### M4 報告與記帳(約 2 週)
 
@@ -727,8 +733,9 @@ shared/             前後端共用型別:SyncRow、PushRequest、PullResponse�
 **M3-A 實際建表**(`worker/migrations/0001_init.sql`)與上表的差異:
 
 - 不建 `members` 表:一人一家庭,以 `users.household_id` + `users.joined_at` 取代。
-- `households` 加 `last_rev`(家庭內 `rev` 計數)與 `ics_token`(固定訂閱網址代碼,unique,第 7.2 章);照片配額欄位、`passkeys`、`push_subscriptions` 等到 M3-B / M6 再加 migration。
+- `households` 加 `last_rev`(家庭內 `rev` 計數)與 `ics_token`(固定訂閱網址代碼,unique,第 7.2 章);`passkeys`、`push_subscriptions` 等到 M3-C / M6 再加 migration。
 - `invites` 加 `revoked_at`(撤銷時間)。`household_id` 為空的邀請(建立新家庭)以 `created_by` 歸屬:列出、撤銷邀請與刪除家庭時以 `household_id = ? OR (household_id IS NULL AND created_by = ?)` 限定範圍。
+- **M3-B(`0002_photos.sql`)**:`photos`(household_id, id, byte_size, width, height, created_at, uploaded_at, deleted_at?;主鍵 (household_id, id))存照片 metadata 與配額;bytes 在 Workers KV(key `photo/<household_id>/<id>`)。`households` 不加 `photo_bytes_used`,用量以 `SUM(byte_size)` 即時算。
 
 ### 16.4 登入
 
@@ -807,10 +814,10 @@ Google 登入成功
 
 **照片(M3-B)**
 
-- 照片列(photos 表的 metadata)照一般列同步;blob 另走 `PUT /api/photos/:id`(body 為 JPEG,上限 300 KB,客戶端先壓縮)與 `GET /api/photos/:id`。
-- 上傳佇列:記錄寫入後照片列 `dirty = 1`,同步層在 push 之前先把未上傳的 blob 上傳;失敗保留在佇列,下次重試。
-- 下載:UI 需要顯示而本機沒有 blob 時才下載,下載後存進本機 photos 表(cache);首頁與時間軸只顯示縮圖佔位,不預先下載全部。
-- 伺服器每次 PUT 更新 `households.photo_bytes_used`;超過配額回 413,客戶端提示。
+- 照片列不走 `sync_rows`;`records.photoIds` / `pets.photoId` 隨文字列同步就是引用關係。blob 走 `PUT /api/photos/:id`(body 為 JPEG,伺服器上限 400 KB,客戶端壓到 300 KB;寬高與 createdAt 走 `x-photo-*` header)與 `GET /api/photos/:id`。
+- 上傳:本機 `photos.dirty = 1`(Dexie v6),同步引擎在 push 文字列之前逐張上傳;配額滿(413)停止照片上傳但文字照常;KV 每日上限(503)退避 10 分鐘。
+- 下載:縮圖或頭像出現在畫面而本機沒有 blob 時才下載(`src/sync/photoDownloader.ts`,併發 4、失敗 60 秒內不重試),下載後存進本機 `photos` 表當快取;不預先下載、只有一種尺寸。
+- 清理:每日 Cron(`worker/photos/sweep.ts`)把上傳超過 24 小時且沒有任何 live 列引用的照片標 `deleted_at`,再刪 KV 與列(每天最多 200 張);刪除家庭時全部標記。
 
 **首次上傳與加入家庭**
 
@@ -831,7 +838,7 @@ Google 登入成功
 ### 16.7 配額與濫用防護
 
 - 邀請制是第一道門;邀請 token 7 天一次性。
-- 每家庭照片配額預設 1 GB(10 GB 的十分之一),設定頁顯示用量;文字資料不設上限(D1 5 GB 對紀錄而言極大)。
+- 照片存 Workers KV(免費 1 GB / 帳號,不綁卡);每家庭配額常數 300 MB(`PHOTO_QUOTA_BYTES`),家庭頁顯示用量;換 R2 後調回 1 GB。文字資料不設上限(D1 5 GB 對紀錄而言極大)。
 - 登入相關路由(`/api/auth/*`、`/join/*`)以 Workers 的 Rate Limiting 綁定或 KV 計數限制每 IP 每分鐘次數。
 - Worker 以 `console.log` 記錄每日請求數,超過免費額度 8 成時在你自己的 App 首頁顯示提示(只有建立第一個家庭的帳號看得到)。
 

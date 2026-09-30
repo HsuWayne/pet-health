@@ -97,6 +97,8 @@ CREATE TABLE photos (
 CREATE INDEX photos_deleted ON photos (deleted_at);
 ```
 
+另有 migration `0003_push_nonce.sql`(執行時加入,見 §4.6):`ALTER TABLE households ADD COLUMN push_nonce TEXT`。
+
 - 用量 = `SELECT COALESCE(SUM(byte_size), 0) FROM photos WHERE household_id = ? AND deleted_at IS NULL`。
 - 沒有外鍵:刪除家庭後 `photos` 列要留著等 Cron 刪 KV。
 
@@ -217,11 +219,12 @@ export default {
 修法:`households.last_rev` 當版本號。
 
 1. handler 一開始 `SELECT last_rev FROM households WHERE id = ?` → `expected`。之後才讀 existing / owners,判定邏輯(`decidePush`、同批 key 釋放)完全不變。
-2. batch 裡每一句都加同一個述詞:
-   - bump:`UPDATE households SET last_rev = last_rev + ?n WHERE id = ? AND last_rev = ?expected`
-   - 每個 `sync_rows` upsert 改成 `INSERT INTO sync_rows (...) SELECT ?, ?, ... WHERE (SELECT last_rev FROM households WHERE id = ?) = ?expected + ?n ON CONFLICT(...) DO UPDATE SET ... RETURNING rev`(SQLite 的 upsert 接在 `INSERT ... SELECT` 後面時 `SELECT` 必須有 `WHERE`,這裡本來就有)
-   - `sync_unique` 的 release 與 claim 各加 `AND (SELECT last_rev FROM households WHERE id = ?) = ?expected + ?n`
-3. 期間若有別的 push 先 commit,bump 的 WHERE 不成立 → `last_rev ≠ expected + n` → 整批全部 no-op。以第一句結果的 `meta.changes === 0` 判斷,handler 用新的讀取從第 1 步重跑,最多 3 次;仍失敗回 503 `retry`(客戶端下一輪自然重試,狀態顯示「伺服器錯誤(503)」一次)。
+2. `writePhase` 每批產生一個隨機 nonce(`randomToken()`),batch 裡每一句都以它當 guard(migration `0003_push_nonce.sql` 為 `households` 加 `push_nonce TEXT`):
+   - bump(第一句):`UPDATE households SET last_rev = last_rev + ?n, push_nonce = ?nonce WHERE id = ? AND last_rev = ?expected`
+   - 每個 `sync_rows` upsert 改成 `INSERT INTO sync_rows (...) SELECT ?, ?, ... WHERE (SELECT push_nonce FROM households WHERE id = ?) = ?nonce ON CONFLICT(...) DO UPDATE SET ... RETURNING rev`(SQLite 的 upsert 接在 `INSERT ... SELECT` 後面時 `SELECT` 必須有 `WHERE`,這裡本來就有);第 i 列的 `rev` 為 `expected + i + 1`
+   - `sync_unique` 的 release 與 claim 各加 `AND (SELECT push_nonce FROM households WHERE id = ?) = ?nonce`
+   - 不用「`last_rev = expected + n`」當 guard:若並行的 push 剛好也讓 `last_rev` 前進 n,該述詞仍成立,過期的批次就不是 no-op;nonce 只有本批的 bump 成功時才會寫入,其他批次無法滿足。
+3. 期間若有別的 push 先 commit,bump 的 `last_rev = expected` 不成立 → bump 不改任何列,nonce 也沒寫入 → 整批全部 no-op。以第一句結果的 `meta.changes === 0` 判斷,handler 用新的讀取從第 1 步重跑,最多 3 次;仍失敗回 503 `retry`(客戶端下一輪自然重試,狀態顯示「伺服器錯誤(503)」一次)。
 4. `rev` 不會出現空洞(失敗的批次沒有 bump);`writes.length === 0` 時沒有 batch,也沒有 race。
 5. 為了可測,push 邏輯拆成 `readPhase(db, hid, rows)` 與 `writePhase(db, hid, plan)` 兩個匯出的函式,handler 只是迴圈;測試可以控制兩個 push 的交錯順序。
 

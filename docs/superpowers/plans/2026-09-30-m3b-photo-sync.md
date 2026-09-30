@@ -859,6 +859,8 @@ git commit -m "feat(worker): daily photo sweep cron and household deletion marks
 
 ### Task 4: Push 樂觀鎖(`readPhase` / `writePhase` / `runPush`)
 
+> **執行時修正(ruling)**:本 task 下列步驟的 guard `(SELECT last_rev FROM households WHERE id = ?) = expected + n` 有缺陷——並行 push 若剛好也讓 `last_rev` 前進 n,該述詞仍成立,過期批次不是 no-op。實際交付改為 migration `worker/migrations/0003_push_nonce.sql`(`households.push_nonce TEXT`):`writePhase` 每批產生隨機 nonce,bump 為 `UPDATE households SET last_rev = last_rev + ?, push_nonce = ?nonce WHERE id = ? AND last_rev = ?expected`,其餘語句一律以 `(SELECT push_nonce FROM households WHERE id = ?) = ?nonce` 當 guard,`rev = expected + i + 1`。詳見本檔末「執行紀錄」與 spec §4.6。
+
 **Files:**
 - Modify: `worker/sync/routes.ts`
 - Test: `worker/test/sync-push.test.ts`
@@ -2376,6 +2378,70 @@ git commit -m "docs: M3-B photo sync rules, planning doc alignment and execution
 1. `npx wrangler kv namespace create PHOTOS` → 把輸出的 id 填進 `wrangler.jsonc` 的 `kv_namespaces[0].id`(取代 `replace-with-wrangler-kv-namespace-create-output`),commit 為 `chore: production KV namespace id`。
 2. `npm run deploy`(會先套 remote migration `0002_photos.sql`,再上傳含 Cron 的 Worker)。部署後 `curl https://pet-health.pet-health.workers.dev/api/health` 應回 `{"ok":true}`;Cloudflare dashboard 的 Worker → Triggers 應看到 `17 19 * * *`。
 3. 實測(spec §1.3):
+   1. iPhone 更新 App 後,帳號頁顯示「照片 N 張待上傳」並歸零;家庭頁出現用量數字。
+   2. 桌面時間軸與寵物頭像原本的相機圖示變成照片;桌面離線後再開仍看得到。
+   3. 桌面新增一筆帶照片的紀錄 → iPhone 30 秒內看到照片。
+   4. 刪掉該筆紀錄 → 隔天家庭頁用量下降(Cron 台灣 03:17 跑;也可在 dashboard 手動觸發)。
+   5. 「清空本機資料」後,照片在顯示時重新出現。
+   6. 兩支裝置各在飛航模式打勾同一待辦,再同時恢復連線 → 只留一筆。
+4. 第二家庭隔離(M3-A 第 4 項)仍延後給朋友測。
+
+---
+
+## 執行紀錄
+
+執行範圍:計畫基準 `104de79` → HEAD `8063f3d`,Task 1–9 全數提交且九次 task 審查皆通過(無 Critical / Important 發現)。
+
+### 各 task 的 commit
+
+| Task | Commit | 主旨 |
+|---|---|---|
+| 1 | `b04e317` | feat(worker): photos table, KV photo store and shared photo constants |
+| 2 | `c820d9f` | feat(worker): photo blob upload and download with per-household quota |
+| 3 | `78692c5` | feat(worker): daily photo sweep cron and household deletion marks photos |
+| 4 | `8fba855` | fix(sync): guard push batches with a last_rev-checked nonce so concurrent pushes cannot interleave |
+| 5 | `74ed412` | feat(data): photos.dirty (Dexie v6) and photoRepo upload/download helpers |
+| 6 | `1e04abf` | feat(api): raw putBytes and getBytes for photo blobs |
+| 7 | `256d259` | feat(sync): download referenced photos on demand into the local table |
+| 8 | `64d3b12` | feat(sync): upload dirty photos before each push with quota and backoff handling |
+| 9 | `8063f3d` | feat(ui): photo usage on the household page, pending photo count and download copy |
+| 10 | 本次文件提交 | docs: M3-B photo sync rules, planning doc alignment and execution log |
+
+### 審查後修正與 ruling
+
+兩項 ruling 皆由 controller 裁定,與計畫 / spec 原文不同,文件已改成描述實際交付的程式。
+
+1. **Task 4:push 鎖的 guard 改用 nonce。**
+   - 問題:計畫的 guard `(SELECT last_rev FROM households WHERE id = ?) = expected + n` 在並行 push 剛好也讓 `last_rev` 前進 n 時同樣成立,過期的批次不是 no-op。
+   - 修正:新增 migration `worker/migrations/0003_push_nonce.sql`,`households` 加 `push_nonce TEXT`。`writePhase` 每批以 `randomToken()` 產生 nonce;bump 為 `UPDATE households SET last_rev = last_rev + ?, push_nonce = ?nonce WHERE id = ? AND last_rev = ?expected`,批次內其餘語句一律以 `(SELECT push_nonce FROM households WHERE id = ?) = ?nonce` 當 guard;`rev = expected + i + 1`。bump 的 `meta.changes === 0` 表示整批為 no-op,重新讀取,最多 3 次,仍失敗回 503 `retry`。
+   - 已同步修改:spec §3.3、§4.6;本計畫 Task 4 標題下的註記;`CLAUDE.md` 照片規則。
+2. **Task 7:計畫的測試缺陷。** downloader 併發測試從未釋放第六個 fetch;改為觀察到第六次呼叫後執行 `release[5]()`。斷言不變。
+
+### 接受的限制(spec §11)
+
+- iOS 沒有背景 JS:照片只在 App 開著時上傳 / 下載。
+- KV 免費額度為每帳號 1 GB;家庭增加後必須調低每家庭 300 MB 或改用 R2。
+- 沒有 spinner;下載失敗會在 60 秒後或重新掛載時靜默重試。
+- `too_large` / 400 的照片會被標為已上傳且不再重試(經過 `compressToJpeg` 的照片不會發生)。
+- 刪除家庭後 KV 值需數日才清完(每天 200 張)。
+
+### 待最終審查分級的 minor
+
+- **Task 1**:app.test 的 migration 順序測試只檢查 photos 表存在;harness 的 `--` 過濾會丟掉縮排的註解行(既有問題)。
+- **Task 2**:讀 body 前沒有 content-length 預檢;配額「檢查後寫入」不是原子(超額有上限,屬 spec 設計);對 live id 以更大的 bytes 重傳會略過配額;`z.coerce.number` 接受 "1e3" 當寬高;photos.test 的 `/api/me` 斷言依賴前面測試的狀態;沒有 revive 時配額檢查的測試;KV put 之後 D1 失敗 → 500 並留下孤兒 KV 值(客戶端會重試,sweep 看不到它)。
+- **Task 3**:`photoIds` 內若有 JSON null,`NOT IN` 會什麼都不標(安全失敗;註解說得過頭,加 `je.value IS NOT NULL` 可修);計畫指定的 store 失敗路徑 `console.error` 會在測試輸出印 stack;缺少已軟刪寵物 photoId、跨家庭隔離與 scheduled export 的測試;標記迴圈每個家庭一次 D1 呼叫。
+- **Task 4**:routes.ts 的過期註解(「under the guard last_rev is exactly expected」——實際是 bump 釘住它);`readPhase` 的 `.first()!` 在 bump 失敗後家庭被刪時會丟例外(500 而非 503);「nothing to write never touches last_rev」測試依賴前一個測試的 lww 列;沒有 HTTP 層 503 retry 對應的測試。
+- **Task 5**:`listDirty` 註解寫「oldest ids first」,實際是主鍵(UUID)順序;缺少 `listDirty(0)` 與空表升級測試。
+- **Task 6**:測試未斷言 `putBytes` 的 accept header / GET 方法 / Authorization,也沒有 `putBytes` 401;`image/jpeg` content-type 檢查區分大小寫。
+- **Task 7**:`resetForTests()` 可能與落後的下載 `finally` 競爭(僅測試);缺少的 header 使寬高存成 `Number(null)=0` / NaN 而不報錯;`URL.createObjectURL` mock 在該測試檔內洩漏;下載失敗後 hook 不會再呼叫 `ensure()`(需重新掛載或 id 改變),所以單獨 `reset()` 不會重試仍掛載的佔位(候選修法:`reset()` 重新排入它忘掉的 id)。
+- **Task 8**:fake-timer 照片測試沒有在 finally 還原計時器;`photoQuotaExceeded` 只在上傳成功時清除;缺少 400 狀態放棄分支的測試;第一次 photo-count 發出時多餘的 `schedule()`。
+- **Task 9**:家庭頁每次進入 ready 多打一次 `/api/me`;缺少配額全滿文字 / 顏色與 SyncStatusCard 照片行的測試。
+
+### 使用者要做的事
+
+1. `npx wrangler kv namespace create PHOTOS` → 把輸出的 id 填進 `wrangler.jsonc` 的 `kv_namespaces[0].id`(取代 `replace-with-wrangler-kv-namespace-create-output`),commit 為 `chore: production KV namespace id`。
+2. `npm run deploy`(會先套 remote migration `0002_photos.sql` 與 `0003_push_nonce.sql`,再上傳含 Cron 的 Worker)。部署後 `curl https://pet-health.pet-health.workers.dev/api/health` 應回 `{"ok":true}`;Cloudflare dashboard 的 Worker → Triggers 應看到 `17 19 * * *`。
+3. 實測(spec §1.3 六項驗收):
    1. iPhone 更新 App 後,帳號頁顯示「照片 N 張待上傳」並歸零;家庭頁出現用量數字。
    2. 桌面時間軸與寵物頭像原本的相機圖示變成照片;桌面離線後再開仍看得到。
    3. 桌面新增一筆帶照片的紀錄 → iPhone 30 秒內看到照片。
