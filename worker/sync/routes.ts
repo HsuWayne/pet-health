@@ -4,6 +4,7 @@ import { PULL_LIMIT, PUSH_LIMIT, SYNC_TABLES, type PullResponse, type PushAccept
 import { requireHousehold, requireSession } from "../auth/session";
 import type { AppEnv } from "../env";
 import { chunkIn, placeholders } from "../lib/d1";
+import { randomToken } from "../lib/ids";
 import { decidePush } from "./merge";
 
 export interface StoredRow {
@@ -78,16 +79,20 @@ async function loadOwnedKeys(db: D1Database, hid: string, ids: string[]): Promis
   return out;
 }
 
-export const syncRoutes = new Hono<AppEnv>();
-syncRoutes.use("*", requireSession, requireHousehold);
+export const PUSH_ATTEMPTS = 3;
 
-syncRoutes.post("/push", async (c) => {
-  const parsed = pushSchema.safeParse(await c.req.json().catch(() => null));
-  if (!parsed.success) return c.json({ error: "bad_request", message: "rows" }, 400);
-  const rows = parsed.data.rows as SyncRow[];
-  const hid = c.get("user").householdId!;
-  const db = c.env.DB;
+export interface PushPlan {
+  /** households.last_rev when the plan was read; the write only lands if it is still that value. */
+  expected: number;
+  accepted: PushAccepted[];
+  replaced: ServerRow[];
+  deduped: PushDeduped[];
+  writes: SyncRow[];
+}
 
+/** Decides every row against the current server state. Reads only; safe to repeat. */
+export async function readPhase(db: D1Database, hid: string, rows: SyncRow[]): Promise<PushPlan> {
+  const expected = (await db.prepare("SELECT last_rev FROM households WHERE id = ?").bind(hid).first<{ last_rev: number }>())!.last_rev;
   const existing = await loadExisting(db, hid, rows);
   const owners = await loadUniqueOwners(db, hid, rows.map(uniqueKeyOf).filter((k): k is string => k !== undefined));
 
@@ -101,58 +106,89 @@ syncRoutes.post("/push", async (c) => {
     if (key !== ownedKey && newKeyFree && decidePush(prev ? { updatedAt: prev.updated_at } : undefined, row, undefined) === "write") owners.delete(ownedKey);
   }
 
-  const accepted: PushAccepted[] = [];
-  const replaced: ServerRow[] = [];
-  const deduped: PushDeduped[] = [];
-  const writes: SyncRow[] = [];
+  const plan: PushPlan = { expected, accepted: [], replaced: [], deduped: [], writes: [] };
   for (const row of rows) {
     const prev = existing.get(`${row.table}/${row.id}`);
     const key = uniqueKeyOf(row);
     const decision = decidePush(prev ? { updatedAt: prev.updated_at } : undefined, row, key ? owners.get(key) : undefined);
-    if (decision === "write") writes.push(row);
-    else if (decision === "accepted") accepted.push({ table: row.table, id: row.id, rev: prev!.rev });
-    else if (decision === "replaced") replaced.push(toServerRow(prev!));
-    else deduped.push({ table: row.table, localId: row.id, serverId: owners.get(key!)! });
+    if (decision === "write") plan.writes.push(row);
+    else if (decision === "accepted") plan.accepted.push({ table: row.table, id: row.id, rev: prev!.rev });
+    else if (decision === "replaced") plan.replaced.push(toServerRow(prev!));
+    else plan.deduped.push({ table: row.table, localId: row.id, serverId: owners.get(key!)! });
   }
+  return plan;
+}
 
-  if (writes.length > 0) {
-    const n = writes.length;
-    const statements: D1PreparedStatement[] = [db.prepare("UPDATE households SET last_rev = last_rev + ? WHERE id = ?").bind(n, hid)];
-    const revIndex: number[] = [];
-    // Key releases run before any claim, so a key freed in this batch can be taken in the same batch.
-    const releases: D1PreparedStatement[] = [];
-    const claims: D1PreparedStatement[] = [];
-    writes.forEach((row, i) => {
-      revIndex.push(statements.length);
-      // rev = (last_rev after the bump) - n + k, so concurrent pushes never share a number.
-      statements.push(
-        db
-          .prepare(
-            `INSERT INTO sync_rows (household_id, table_name, id, rev, updated_at, deleted_at, data)
-             VALUES (?, ?, ?, (SELECT last_rev FROM households WHERE id = ?) - ? + ?, ?, ?, ?)
-             ON CONFLICT(household_id, table_name, id) DO UPDATE SET rev = excluded.rev, updated_at = excluded.updated_at, deleted_at = excluded.deleted_at, data = excluded.data
-             RETURNING rev`,
-          )
-          .bind(hid, row.table, row.id, hid, n, i + 1, row.updatedAt, row.deletedAt ?? null, JSON.stringify(row.data)),
-      );
-      if (row.table === "records") {
-        const key = uniqueKeyOf(row);
-        if (key) {
-          releases.push(db.prepare("DELETE FROM sync_unique WHERE household_id = ? AND table_name = 'records' AND id = ? AND key <> ?").bind(hid, row.id, key));
-          claims.push(db.prepare("INSERT INTO sync_unique (household_id, key, table_name, id) VALUES (?, ?, 'records', ?) ON CONFLICT(household_id, key) DO UPDATE SET id = excluded.id").bind(hid, key, row.id));
-        } else {
-          releases.push(db.prepare("DELETE FROM sync_unique WHERE household_id = ? AND table_name = 'records' AND id = ?").bind(hid, row.id));
-        }
+/**
+ * One batch guarded by households.last_rev: the bump only succeeds while last_rev is still `expected` and stamps
+ * this batch's nonce; every other statement checks that the household still carries our nonce, so a concurrent push
+ * that committed first (even one that advanced last_rev by exactly n) turns the whole batch into a no-op and the
+ * caller re-reads. Returns the accepted entries for the written rows, or null on conflict.
+ */
+export async function writePhase(db: D1Database, hid: string, plan: PushPlan): Promise<PushAccepted[] | null> {
+  const { writes, expected } = plan;
+  if (writes.length === 0) return [];
+  const n = writes.length;
+  const nonce = randomToken();
+  const guard = "(SELECT push_nonce FROM households WHERE id = ?) = ?";
+  const statements: D1PreparedStatement[] = [db.prepare("UPDATE households SET last_rev = last_rev + ?, push_nonce = ? WHERE id = ? AND last_rev = ?").bind(n, nonce, hid, expected)];
+  const revIndex: number[] = [];
+  // Key releases run before any claim, so a key freed in this batch can be taken in the same batch.
+  const releases: D1PreparedStatement[] = [];
+  const claims: D1PreparedStatement[] = [];
+  writes.forEach((row, i) => {
+    revIndex.push(statements.length);
+    // rev = expected + k: under the guard last_rev is exactly `expected`, so concurrent pushes never share a number.
+    // SQLite needs the WHERE on INSERT ... SELECT for the upsert clause to parse; the guard provides it.
+    statements.push(
+      db
+        .prepare(
+          `INSERT INTO sync_rows (household_id, table_name, id, rev, updated_at, deleted_at, data)
+           SELECT ?, ?, ?, ?, ?, ?, ? WHERE ${guard}
+           ON CONFLICT(household_id, table_name, id) DO UPDATE SET rev = excluded.rev, updated_at = excluded.updated_at, deleted_at = excluded.deleted_at, data = excluded.data
+           RETURNING rev`,
+        )
+        .bind(hid, row.table, row.id, expected + i + 1, row.updatedAt, row.deletedAt ?? null, JSON.stringify(row.data), hid, nonce),
+    );
+    if (row.table === "records") {
+      const key = uniqueKeyOf(row);
+      if (key) {
+        releases.push(db.prepare(`DELETE FROM sync_unique WHERE household_id = ? AND table_name = 'records' AND id = ? AND key <> ? AND ${guard}`).bind(hid, row.id, key, hid, nonce));
+        claims.push(
+          db
+            .prepare(`INSERT INTO sync_unique (household_id, key, table_name, id) SELECT ?, ?, 'records', ? WHERE ${guard} ON CONFLICT(household_id, key) DO UPDATE SET id = excluded.id`)
+            .bind(hid, key, row.id, hid, nonce),
+        );
+      } else {
+        releases.push(db.prepare(`DELETE FROM sync_unique WHERE household_id = ? AND table_name = 'records' AND id = ? AND ${guard}`).bind(hid, row.id, hid, nonce));
       }
-    });
-    statements.push(...releases, ...claims);
-    const results = await db.batch<{ rev: number }>(statements);
-    writes.forEach((row, i) => {
-      accepted.push({ table: row.table, id: row.id, rev: results[revIndex[i]].results[0].rev });
-    });
-  }
+    }
+  });
+  statements.push(...releases, ...claims);
+  const results = await db.batch<{ rev: number }>(statements);
+  if (results[0].meta.changes === 0) return null;
+  return writes.map((row, i) => ({ table: row.table, id: row.id, rev: results[revIndex[i]].results[0].rev }));
+}
 
-  const response: PushResponse = { accepted, replaced, deduped };
+/** read → write, re-reading when another push got in between; null after PUSH_ATTEMPTS conflicts. */
+export async function runPush(db: D1Database, hid: string, rows: SyncRow[], hooks: { beforeWrite?: (attempt: number) => Promise<void> } = {}): Promise<PushResponse | null> {
+  for (let attempt = 1; attempt <= PUSH_ATTEMPTS; attempt++) {
+    const plan = await readPhase(db, hid, rows);
+    await hooks.beforeWrite?.(attempt);
+    const written = await writePhase(db, hid, plan);
+    if (written !== null) return { accepted: [...plan.accepted, ...written], replaced: plan.replaced, deduped: plan.deduped };
+  }
+  return null;
+}
+
+export const syncRoutes = new Hono<AppEnv>();
+syncRoutes.use("*", requireSession, requireHousehold);
+
+syncRoutes.post("/push", async (c) => {
+  const parsed = pushSchema.safeParse(await c.req.json().catch(() => null));
+  if (!parsed.success) return c.json({ error: "bad_request", message: "rows" }, 400);
+  const response = await runPush(c.env.DB, c.get("user").householdId!, parsed.data.rows as SyncRow[]);
+  if (response === null) return c.json({ error: "retry" }, 503);
   return c.json(response);
 });
 
