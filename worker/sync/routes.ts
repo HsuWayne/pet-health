@@ -138,7 +138,7 @@ export async function writePhase(db: D1Database, hid: string, plan: PushPlan): P
   const claims: D1PreparedStatement[] = [];
   writes.forEach((row, i) => {
     revIndex.push(statements.length);
-    // rev = expected + k: under the guard last_rev is exactly `expected`, so concurrent pushes never share a number.
+    // rev = expected + k: the bump only lands while last_rev = expected, so this batch's revs are expected+1…expected+n.
     // SQLite needs the WHERE on INSERT ... SELECT for the upsert clause to parse; the guard provides it.
     statements.push(
       db

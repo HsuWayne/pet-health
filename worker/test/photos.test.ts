@@ -121,6 +121,21 @@ describe("photo blobs", () => {
     expect((await t.app.request(`/api/photos/${ID2}`, { headers: amy }, t.env)).status).toBe(200);
   });
 
+  it("quota-checks a marked photo on re-upload", async () => {
+    await t.db.prepare("UPDATE photos SET deleted_at = ? WHERE household_id = ? AND id = ?").bind(CREATED, amyHome, ID2).run();
+    const filler = "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee";
+    // live usage is ID's 4 bytes; leave room for 2 more
+    await t.db.prepare("INSERT INTO photos (household_id, id, byte_size, width, height, created_at, uploaded_at) VALUES (?, ?, ?, 1, 1, ?, ?)")
+      .bind(amyHome, filler, PHOTO_QUOTA_BYTES - 4 - 2, CREATED, CREATED).run();
+    const big = await put(ID2, new Uint8Array([1, 2, 3]));
+    expect(big.status).toBe(413);
+    expect(await big.json()).toEqual({ error: "quota_exceeded" });
+    expect((await put(ID2, new Uint8Array([9]))).status).toBe(200);
+    const row = await t.db.prepare("SELECT deleted_at FROM photos WHERE household_id = ? AND id = ?").bind(amyHome, ID2).first<{ deleted_at: string | null }>();
+    expect(row?.deleted_at).toBeNull();
+    await t.db.prepare("DELETE FROM photos WHERE id = ?").bind(filler).run();
+  });
+
   it("answers 503 storage_unavailable when the store fails and leaves no row", async () => {
     const broken = {
       put: async () => { throw new Error("kv down"); },
