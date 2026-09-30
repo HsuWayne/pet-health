@@ -1,8 +1,9 @@
 import type { Context, MiddlewareHandler } from "hono";
 import { deleteCookie, getCookie, setCookie } from "hono/cookie";
-import type { AccountInfo } from "../../src/domain/sync/types";
+import { PHOTO_QUOTA_BYTES, type AccountInfo } from "../../src/domain/sync/types";
 import type { AppEnv } from "../env";
 import { nowIso, randomToken } from "../lib/ids";
+import { photoBytesUsed } from "../photos/usage";
 
 export const SESSION_COOKIE = "session";
 export const SESSION_TTL_MS = 30 * 24 * 60 * 60 * 1000;
@@ -89,5 +90,8 @@ export async function loadAccount(db: D1Database, user: SessionUser): Promise<Ac
   if (!user.householdId || !user.joinedAt) return { ...base, household: null };
   const h = await db.prepare("SELECT id, name, ics_token FROM households WHERE id = ?").bind(user.householdId).first<{ id: string; name: string; ics_token: string }>();
   if (!h) return { ...base, household: null };
-  return { ...base, household: { id: h.id, name: h.name, joinedAt: user.joinedAt, icsToken: h.ics_token } };
+  return {
+    ...base,
+    household: { id: h.id, name: h.name, joinedAt: user.joinedAt, icsToken: h.ics_token, photoBytesUsed: await photoBytesUsed(db, h.id), photoQuotaBytes: PHOTO_QUOTA_BYTES },
+  };
 }

@@ -7,6 +7,7 @@ import { invitePublicRoutes } from "./households/invites";
 import { householdRoutes } from "./households/routes";
 import { icsResponse } from "./ics/response";
 import { icsRoutes } from "./ics/routes";
+import { photoRoutes } from "./photos/routes";
 import { syncRoutes } from "./sync/routes";
 
 export type App = Hono<AppEnv>;
@@ -19,6 +20,7 @@ export function createApp(): App {
   app.route("/api/households", householdRoutes);
   app.route("/api/invites", invitePublicRoutes);
   app.route("/api/sync", syncRoutes);
+  app.route("/api/photos", photoRoutes);
   app.get("/api/auth/google/start", googleStart);
   app.get("/api/auth/google/callback", googleCallback);
   app.post("/api/auth/logout", requireSession, async (c) => {
