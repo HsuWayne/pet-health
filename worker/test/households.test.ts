@@ -110,4 +110,15 @@ describe("households", () => {
     const { results } = await t.db.prepare("SELECT token FROM invites ORDER BY token").all<{ token: string }>();
     expect(results.map((r) => r.token)).toEqual(["other-join"]);
   });
+
+  it("deleting the household marks its photos for the sweep", async () => {
+    await seedUser(t.db, { id: "dana" });
+    const dana = await signedInHeaders(t.db, "dana");
+    await t.app.request("/api/households", { method: "POST", headers: { ...dana, "content-type": "application/json" }, body: JSON.stringify({ name: "D" }) }, t.env);
+    const hid = (await t.db.prepare("SELECT household_id FROM users WHERE id = 'dana'").first<{ household_id: string }>())!.household_id;
+    await t.db.prepare("INSERT INTO photos (household_id, id, byte_size, width, height, created_at, uploaded_at) VALUES (?, 'dp1', 1, 1, 1, 'x', 'x')").bind(hid).run();
+    expect((await t.app.request("/api/households", { method: "DELETE", headers: dana }, t.env)).status).toBe(204);
+    const row = await t.db.prepare("SELECT deleted_at FROM photos WHERE household_id = ? AND id = 'dp1'").bind(hid).first<{ deleted_at: string | null }>();
+    expect(row?.deleted_at).toEqual(expect.any(String));
+  });
 });

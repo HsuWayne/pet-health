@@ -24,6 +24,9 @@
       "id": "replace-with-wrangler-kv-namespace-create-output"
     }
   ],
+  "triggers": {
+    "crons": ["17 19 * * *"]
+  },
   "vars": {
     "APP_ORIGIN": "https://pet-health.pet-health.workers.dev",
     "GOOGLE_CLIENT_ID": "86361436284-7362mkgml397n1nrs8o1ddiq99j6ge1e.apps.googleusercontent.com"

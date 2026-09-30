@@ -1,7 +1,7 @@
 import { Hono } from "hono";
 import { requireHousehold, requireSession } from "../auth/session";
 import type { AppEnv } from "../env";
-import { randomToken } from "../lib/ids";
+import { nowIso, randomToken } from "../lib/ids";
 import { inviteManageRoutes } from "./invites";
 import { cleanName, createHousehold } from "./model";
 
@@ -42,6 +42,7 @@ householdRoutes.delete("/", requireHousehold, async (c) => {
   const hid = user.householdId!;
   if ((await memberCount(c.env.DB, hid)) > 1) return c.json({ error: "not_last_member" }, 409);
   await c.env.DB.batch([
+    c.env.DB.prepare("UPDATE photos SET deleted_at = ? WHERE household_id = ?").bind(nowIso(), hid),
     c.env.DB.prepare("DELETE FROM sync_rows WHERE household_id = ?").bind(hid),
     c.env.DB.prepare("DELETE FROM sync_unique WHERE household_id = ?").bind(hid),
     c.env.DB.prepare("DELETE FROM invites WHERE household_id = ? OR (household_id IS NULL AND created_by = ?)").bind(hid, user.id),
