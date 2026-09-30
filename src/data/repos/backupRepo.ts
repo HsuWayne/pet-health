@@ -10,8 +10,11 @@ import { stripSyncFields } from "@/domain/sync/fields";
 export { SCHEMA_VERSION } from "@/data/db";
 
 export const backupRepo = {
-  /** Everything in the five tables; photos only if some pet or record still points at them. */
-  async exportAll(): Promise<{ data: BackupData; photos: Map<string, Uint8Array> }> {
+  /**
+   * Everything in the five tables; photos only if some pet or record still points at them.
+   * missingPhotos: referenced photos this device does not hold (not downloaded yet), so not in the backup.
+   */
+  async exportAll(): Promise<{ data: BackupData; photos: Map<string, Uint8Array>; missingPhotos: number }> {
     // photos go through photoRepo: the stored row keeps raw bytes, photoRepo rebuilds the Blob.
     const [pets, records, allPhotos, settings, schedules] = await Promise.all([
       db.pets.toArray(),
@@ -33,6 +36,7 @@ export const backupRepo = {
         schedules: schedules.map(stripSyncFields) as BackupData["schedules"],
       },
       photos,
+      missingPhotos: referenced.size - kept.length,
     };
   },
 

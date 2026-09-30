@@ -26,13 +26,14 @@ export default function BackupPage() {
   const [exporting, setExporting] = useState(false);
   const [bundle, setBundle] = useState<BackupBundle>();
   const [errors, setErrors] = useState<string[]>([]);
+  const [warnings, setWarnings] = useState<string[]>([]);
   const [confirm, setConfirm] = useState(false);
   const [restoring, setRestoring] = useState(false);
 
   async function exportBackup() {
     setExporting(true);
     try {
-      const { data, photos } = await backupRepo.exportAll();
+      const { data, photos, missingPhotos } = await backupRepo.exportAll();
       // A row the restore side would refuse must never make it into a backup file.
       const check = backupDataSchema.safeParse(data);
       if (!check.success) {
@@ -46,7 +47,8 @@ export default function BackupPage() {
       const outcome = await shareOrDownload(file);
       if (outcome === "cancelled") return;
       await settingsRepo.set(SETTING_KEYS.lastBackupAt, exportedAt);
-      toast.success(outcome === "shared" ? "備份完成" : "已下載備份檔");
+      const done = outcome === "shared" ? "備份完成" : "已下載備份檔";
+      toast.success(missingPhotos > 0 ? `${done},但有 ${missingPhotos} 張照片尚未下載,沒有包含在備份裡` : done);
     } catch (err) {
       console.error(err);
       toast.error("匯出失敗,請再試一次");
@@ -60,11 +62,14 @@ export default function BackupPage() {
     e.target.value = "";
     setBundle(undefined);
     setErrors([]);
+    setWarnings([]);
     if (!file) return;
     const bytes = new Uint8Array(await file.arrayBuffer());
     const result = unpackBackup(bytes, payloadSchemasByCode(), SCHEMA_VERSION);
-    if (result.ok) setBundle(result.bundle);
-    else setErrors(result.errors);
+    if (result.ok) {
+      setBundle(result.bundle);
+      setWarnings(result.warnings);
+    } else setErrors(result.errors);
   }
 
   async function restore() {
@@ -126,6 +131,11 @@ export default function BackupPage() {
                 <br />
                 {bundle.manifest.counts.pets} 隻寵物 · {bundle.manifest.counts.records} 筆紀錄 · {bundle.manifest.counts.photos} 張照片 · {bundle.manifest.counts.schedules ?? 0} 個提醒
               </p>
+              {warnings.map((w) => (
+                <p key={w} className="text-sm text-muted-foreground">
+                  {w}
+                </p>
+              ))}
               <Button variant="destructive" className="h-12 w-full rounded-pill text-base font-semibold" disabled={restoring} onClick={() => setConfirm(true)}>
                 還原
               </Button>

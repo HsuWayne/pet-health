@@ -55,6 +55,29 @@ describe("photoRepo", () => {
     expect((await photoRepo.get(a.id))?.dirty).toBe(0);
   });
 
+  it("listPending and countPending see only dirty photos a pet or a live record references", async () => {
+    const avatar = await photoRepo.add(new Blob([new Uint8Array([1])], { type: "image/jpeg" }), 1, 1);
+    const attached = await photoRepo.add(new Blob([new Uint8Array([2])], { type: "image/jpeg" }), 1, 1);
+    const onDeleted = await photoRepo.add(new Blob([new Uint8Array([3])], { type: "image/jpeg" }), 1, 1);
+    const loose = await photoRepo.add(new Blob([new Uint8Array([4])], { type: "image/jpeg" }), 1, 1);
+    const uploaded = await photoRepo.add(new Blob([new Uint8Array([5])], { type: "image/jpeg" }), 1, 1);
+    await photoRepo.markUploaded(uploaded.id);
+    const pet = await petRepo.create({ name: "A", species: "dog", sex: "unknown", chipHistory: [], anniversaries: [], photoId: avatar.id });
+    const base = { petId: pet.id, type: "water", occurredAt: "2026-09-17T00:00:00.000Z", payload: { amountMl: 1 }, source: "manual" } as const;
+    await recordRepo.add({ ...base, photoIds: [attached.id, uploaded.id] });
+    const gone = await recordRepo.add({ ...base, photoIds: [onDeleted.id] });
+    await recordRepo.softDelete(gone.id);
+
+    expect(await photoRepo.countPending()).toBe(2);
+    expect((await photoRepo.listPending(10)).map((p) => p.id).sort()).toEqual([avatar.id, attached.id].sort());
+    expect(await photoRepo.listPending(1)).toHaveLength(1);
+
+    // a photo picked in a form that is still open becomes pending once its record exists
+    await recordRepo.add({ ...base, photoIds: [loose.id] });
+    expect(await photoRepo.countPending()).toBe(3);
+    expect((await photoRepo.listPending(10)).map((p) => p.id)).toContain(loose.id);
+  });
+
   it("putRemote stores a clean photo and is idempotent", async () => {
     const meta = { id: "remote-1", width: 10, height: 20, byteSize: 3, createdAt: "2026-09-30T00:00:00.000Z" };
     await photoRepo.putRemote(meta, new Uint8Array([1, 2, 3]).buffer);

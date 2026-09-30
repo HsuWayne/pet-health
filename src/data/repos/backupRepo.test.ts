@@ -30,6 +30,20 @@ describe("backupRepo", () => {
     expect(data.settings).toEqual([{ key: "currentPetId", value: pet.id }]);
   });
 
+  it("exportAll counts referenced photos that are not local", async () => {
+    const photo = await photoRepo.add(new Blob([new Uint8Array([7])], { type: "image/jpeg" }), 1, 1);
+    const pet = await petRepo.create({ name: "A", species: "dog", sex: "unknown", chipHistory: [], anniversaries: [], photoId: "not-downloaded-avatar" });
+    const base = { petId: pet.id, type: "water", occurredAt: "2026-09-17T00:00:00.000Z", payload: { amountMl: 1 }, source: "manual" } as const;
+    await recordRepo.add({ ...base, photoIds: [photo.id] });
+    expect((await backupRepo.exportAll()).missingPhotos).toBe(1);
+
+    const rec = await recordRepo.add({ ...base, photoIds: ["not-downloaded", "not-downloaded-avatar"] });
+    expect((await backupRepo.exportAll()).missingPhotos).toBe(2);
+    await recordRepo.softDelete(rec.id);
+    await petRepo.update(pet.id, { photoId: photo.id });
+    expect((await backupRepo.exportAll()).missingPhotos).toBe(0);
+  });
+
   it("replaceAll wipes existing data and writes the bundle", async () => {
     await petRepo.create({ name: "OLD", species: "cat", sex: "unknown", chipHistory: [], anniversaries: [] });
     const now = "2026-09-17T00:00:00.000Z";

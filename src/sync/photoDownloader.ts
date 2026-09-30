@@ -59,7 +59,11 @@ export const photoDownloader = {
 
   /** Forgets every failure; the sync engine calls this after each successful run (new rows may point at new photos). */
   reset(): void {
+    // usePhotoUrl asks once per absent state, so a still-mounted placeholder would never ask again:
+    // the downloader owns the retry after a successful sync and re-queues every id it forgets.
+    const ids = [...retryAt.keys()];
     retryAt.clear();
+    ids.forEach((id) => photoDownloader.ensure(id));
   },
 
   resetForTests(): void {

@@ -70,7 +70,7 @@ describe("backup pack/unpack", () => {
     }
   });
 
-  it("rejects duplicate ids and photo references that are not in the zip", () => {
+  it("rejects duplicate ids", () => {
     const broken: BackupData = {
       ...data,
       pets: [data.pets[0], { ...data.pets[0] }],
@@ -79,10 +79,26 @@ describe("backup pack/unpack", () => {
     const zip = packBackup(broken, photos, now, 2);
     const result = unpackBackup(zip, schemas, 2);
     expect(result.ok).toBe(false);
-    if (!result.ok) {
-      expect(result.errors).toContain("pets: id p1 重複");
-      expect(result.errors).toContain("records[0] (water): 找不到照片 missing");
+    if (!result.ok) expect(result.errors).toContain("pets: id p1 重複");
+  });
+
+  it("a record photo that is not in the backup is a warning, not an error", () => {
+    const partial: BackupData = { ...data, records: [{ ...data.records[0], photoIds: ["ph1", "missing", "missing2"] }, data.records[1]] };
+    const result = unpackBackup(packBackup(partial, photos, now, 2), schemas, 2);
+    expect(result.ok).toBe(true);
+    if (result.ok) {
+      expect(result.warnings).toEqual(["有 2 張照片不在備份檔裡(拍照的裝置尚未上傳,或這台裝置還沒下載);還原後登入同步會自動取回。"]);
+      expect(result.bundle.data.records[0].photoIds).toEqual(["ph1", "missing", "missing2"]);
     }
+    const complete = unpackBackup(packBackup(data, photos, now, 2), schemas, 2);
+    expect(complete.ok).toBe(true);
+    if (complete.ok) expect(complete.warnings).toEqual([]);
+  });
+
+  it("a photo listed in data.photos but missing its file is still an error", () => {
+    const result = unpackBackup(packBackup(data, new Map(), now, 2), schemas, 2);
+    expect(result.ok).toBe(false);
+    if (!result.ok) expect(result.errors).toEqual(["缺少照片檔 photos/ph1.jpg"]);
   });
 
   it("ignores photo references on soft-deleted records", () => {

@@ -2,7 +2,7 @@ import { strFromU8, unzipSync } from "fflate";
 import type { ZodError, ZodType } from "zod";
 import { type BackupBundle, backupDataSchema, manifestSchema } from "./schema";
 
-export type UnpackResult = { ok: true; bundle: BackupBundle } | { ok: false; errors: string[] };
+export type UnpackResult = { ok: true; bundle: BackupBundle; warnings: string[] } | { ok: false; errors: string[] };
 
 function issues(prefix: string, error: ZodError): string[] {
   // Array indices read as pets[0] so a location matches the ones built by hand below.
@@ -69,9 +69,11 @@ export function unpackBackup(bytes: Uint8Array, payloadSchemas: Record<string, Z
   }
   const photoIds = new Set(data.data.photos.map((p) => p.id));
   const petIds = new Set(data.data.pets.map((p) => p.id));
+  // A device only holds the photos it took or has downloaded; the rest come back through sync after the restore.
+  const absentPhotos = new Set<string>();
   data.data.records.forEach((r, i) => {
     if (!petIds.has(r.petId)) errors.push(`records[${i}] (${r.type}): 找不到寵物 ${r.petId}`);
-    if (!r.deletedAt) for (const pid of r.photoIds) if (!photoIds.has(pid)) errors.push(`records[${i}] (${r.type}): 找不到照片 ${pid}`);
+    if (!r.deletedAt) for (const pid of r.photoIds) if (!photoIds.has(pid)) absentPhotos.add(pid);
     // Own-property lookup only: a type like "constructor" must not reach Object.prototype.
     const schema = Object.hasOwn(payloadSchemas, r.type) ? payloadSchemas[r.type] : undefined;
     if (schema) {
@@ -91,5 +93,6 @@ export function unpackBackup(bytes: Uint8Array, payloadSchemas: Record<string, Z
   }
 
   if (errors.length) return { ok: false, errors };
-  return { ok: true, bundle: { manifest: manifest.data, data: data.data, photos } };
+  const warnings = absentPhotos.size > 0 ? [`有 ${absentPhotos.size} 張照片不在備份檔裡(拍照的裝置尚未上傳,或這台裝置還沒下載);還原後登入同步會自動取回。`] : [];
+  return { ok: true, bundle: { manifest: manifest.data, data: data.data, photos }, warnings };
 }

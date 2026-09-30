@@ -34,7 +34,7 @@ let debounce: ReturnType<typeof setTimeout> | undefined;
 let period: ReturnType<typeof setInterval> | undefined;
 let unsubscribeCount: (() => void) | undefined;
 let unsubscribePhotoCount: (() => void) | undefined;
-/** After a 503 storage_unavailable (KV daily limit or outage) photos are skipped until this time. */
+/** After a 503 storage_unavailable (KV daily limit or outage) or a 413 quota_exceeded photos are skipped until this time. */
 let photoRetryAfter = 0;
 /** True until start() has matched the recorded household, and while phase is householdChanged. */
 let blocked = false;
@@ -55,11 +55,15 @@ function set(patch: Partial<SyncStatus>): void {
   listeners.forEach((cb) => cb());
 }
 
-/** One dirty photo at a time; the photo phase never blocks the text push except by throwing (offline, 401, 403). */
+/**
+ * One dirty photo at a time; the photo phase never blocks the text push except by throwing (offline, 401, 403).
+ * Only photos a pet or a live record references go up: a photo picked in a form that is still open is not uploaded
+ * until its record exists, so the server never sees a photo without its row for longer than one sync run.
+ */
 async function pushPhotos(): Promise<void> {
   if (Date.now() < photoRetryAfter) return;
   for (;;) {
-    const [photo] = await photoRepo.listDirty(1);
+    const [photo] = await photoRepo.listPending(1);
     if (!photo) return;
     try {
       await api.putBytes(`/api/photos/${photo.id}`, await photo.blob.arrayBuffer(), {
@@ -73,6 +77,7 @@ async function pushPhotos(): Promise<void> {
     } catch (err) {
       if (err instanceof ApiError && err.code === "quota_exceeded") {
         set({ photoQuotaExceeded: true });
+        photoRetryAfter = Date.now() + PHOTO_RETRY_MS; // a full quota is retried every ten minutes, not every run
         return;
       }
       if (err instanceof ApiError && (err.code === "too_large" || err.status === 400)) {
@@ -126,7 +131,7 @@ async function run(): Promise<void> {
     photoDownloader.reset();
     const at = nowIso();
     await settingsRepo.set(SETTING_KEYS.lastSyncedAt, at);
-    set({ phase: "idle", lastSyncedAt: at, pendingCount: await syncRepo.countDirty(), pendingPhotos: await photoRepo.countDirty() });
+    set({ phase: "idle", lastSyncedAt: at, pendingCount: await syncRepo.countDirty(), pendingPhotos: await photoRepo.countPending() });
   } catch (err) {
     if (isOffline(err)) set({ phase: "offline" });
     else if (err instanceof ApiError && err.status === 401) set({ phase: "idle" }); // the account store signs out and stops us
@@ -205,7 +210,7 @@ export const syncEngine = {
       },
       error: (err) => console.error(err),
     }).unsubscribe;
-    unsubscribePhotoCount = liveQuery(() => photoRepo.countDirty()).subscribe({
+    unsubscribePhotoCount = liveQuery(() => photoRepo.countPending()).subscribe({
       next: (n) => {
         const prev = status.pendingPhotos;
         set({ pendingPhotos: n });
@@ -226,7 +231,7 @@ export const syncEngine = {
     else await syncRepo.wipeLocal();
     await syncRepo.setSyncHouseholdId(householdId);
     blocked = false;
-    set({ phase: "idle", pendingCount: await syncRepo.countDirty(), pendingPhotos: await photoRepo.countDirty() });
+    set({ phase: "idle", pendingCount: await syncRepo.countDirty(), pendingPhotos: await photoRepo.countPending() });
     await syncEngine.syncNow();
   },
 

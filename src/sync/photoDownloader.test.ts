@@ -97,6 +97,21 @@ describe("photoDownloader", () => {
     await calledTimes(fetchMock, 3);
   });
 
+  it("reset() alone re-fetches a failed id, not one that succeeded", async () => {
+    const fetchMock = vi.fn(async (url: string) => (url.endsWith("/bad") ? json({ error: "not_ready" }, 404) : jpeg()));
+    vi.stubGlobal("fetch", fetchMock);
+    photoDownloader.ensure("bad");
+    photoDownloader.ensure("good");
+    await calledTimes(fetchMock, 2);
+    await vi.waitFor(async () => expect(await photoRepo.get("good")).toBeDefined());
+    await new Promise((r) => setTimeout(r, 20)); // let the failure settle
+    photoDownloader.reset();
+    await calledTimes(fetchMock, 3);
+    expect(fetchMock.mock.calls[2][0]).toBe("/api/photos/bad");
+    await new Promise((r) => setTimeout(r, 20));
+    expect(fetchMock).toHaveBeenCalledTimes(3);
+  });
+
   it("a network failure is also remembered, not thrown", async () => {
     const fetchMock = vi.fn(async () => { throw new TypeError("Failed to fetch"); });
     vi.stubGlobal("fetch", fetchMock);

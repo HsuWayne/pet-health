@@ -52,6 +52,16 @@ export const photoRepo = {
   countDirty(): Promise<number> {
     return db.photos.where("dirty").equals(1).count();
   },
+  /** Dirty photos a pet or a live record references (what the engine uploads), primary-key order. */
+  async listPending(limit: number): Promise<Photo[]> {
+    const referenced = referencedPhotoIds(await db.pets.toArray(), await db.records.toArray());
+    const rows = (await db.photos.where("dirty").equals(1).filter((p) => referenced.has(p.id)).limit(limit).toArray()) as unknown as StoredPhoto[];
+    return rows.map(toPhoto);
+  },
+  async countPending(): Promise<number> {
+    const referenced = referencedPhotoIds(await db.pets.toArray(), await db.records.toArray());
+    return db.photos.where("dirty").equals(1).filter((p) => referenced.has(p.id)).count();
+  },
   async markUploaded(id: string): Promise<void> {
     await db.photos.update(id, { dirty: 0 });
   },
