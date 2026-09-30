@@ -138,7 +138,7 @@ export default function CalendarPage() {
                       <span className={`flex size-7 items-center justify-center rounded-pill text-sm ${isToday ? "bg-primary font-semibold text-primary-foreground" : ""}`}>{cell.day}</span>
                       <span className="flex h-2 gap-0.5">
                         {(dots.get(cell.key) ?? []).map((c) => (
-                          <span key={c} data-category={c}>
+                          <span key={c} data-category={c} className="flex">
                             <CategoryDot category={c} size={6} />
                           </span>
                         ))}
