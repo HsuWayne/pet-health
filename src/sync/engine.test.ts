@@ -1,12 +1,14 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { db } from "@/data/db";
 import { petRepo } from "@/data/repos/petRepo";
+import { photoRepo } from "@/data/repos/photoRepo";
 import { recordRepo } from "@/data/repos/recordRepo";
 import { SETTING_KEYS, settingsRepo } from "@/data/repos/settingsRepo";
 import { syncRepo } from "@/data/repos/syncRepo";
 import type { PullResponse, PushRequest, PushResponse, ServerRow } from "@/domain/sync/types";
 import { accountStore } from "@/sync/account";
 import { syncEngine } from "@/sync/engine";
+import { photoDownloader } from "@/sync/photoDownloader";
 
 const t0 = "2026-09-24T09:00:00.000Z";
 const t9 = "2026-09-24T23:00:00.000Z";
@@ -17,15 +19,24 @@ function json(body: unknown, status = 200) {
   return new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
 }
 
-type Handlers = { push?: (req: PushRequest, n: number) => PushResponse | Response; pull?: (since: number, n: number) => PullResponse };
+type Handlers = {
+  push?: (req: PushRequest, n: number) => PushResponse | Response;
+  pull?: (since: number, n: number) => PullResponse;
+  photo?: (id: string, n: number) => { bytesUsed: number } | Response;
+};
 
-/** fetch mock that routes push/pull and records the call order. */
+/** fetch mock that routes photo PUTs, push and pull, and records the call order. */
 function server(h: Handlers) {
   const calls: string[] = [];
   let pushes = 0;
   let pulls = 0;
+  let photos = 0;
   const fetchMock = vi.fn(async (url: string, init?: RequestInit) => {
     calls.push(url.replace(/\?.*$/, ""));
+    if (url.startsWith("/api/photos/") && init?.method === "PUT") {
+      const out = h.photo ? h.photo(url.slice("/api/photos/".length), ++photos) : { bytesUsed: 1 };
+      return out instanceof Response ? out : json(out);
+    }
     if (url.startsWith("/api/sync/push")) {
       const req = JSON.parse(String(init?.body)) as PushRequest;
       const out = h.push ? h.push(req, ++pushes) : acceptAll(req);
@@ -41,6 +52,10 @@ function server(h: Handlers) {
   return { calls, fetchMock };
 }
 
+function jpeg(): Blob {
+  return new Blob([new Uint8Array([0xff, 0xd8, 1, 2])], { type: "image/jpeg" });
+}
+
 function acceptAll(req: PushRequest): PushResponse {
   return { accepted: req.rows.map((r, i) => ({ table: r.table, id: r.id, rev: i + 1 })), replaced: [], deduped: [] };
 }
@@ -51,7 +66,7 @@ function serverPet(id: string, rev: number, name: string, updatedAt = t9): Serve
 
 describe("syncEngine", () => {
   beforeEach(async () => {
-    await Promise.all([db.pets.clear(), db.records.clear(), db.schedules.clear(), db.settings.clear()]);
+    await Promise.all([db.pets.clear(), db.records.clear(), db.schedules.clear(), db.photos.clear(), db.settings.clear()]);
     syncEngine.resetForTests();
   });
   afterEach(() => {
@@ -181,6 +196,105 @@ describe("syncEngine", () => {
     expect((await db.pets.toArray()).map((p) => p.id)).toEqual(["remote"]);
     expect(fetchMock).toHaveBeenCalled();
     expect(syncEngine.getStatus().phase).toBe("idle");
+  });
+
+  it("uploads dirty photos before pushing rows and marks them clean", async () => {
+    const photo = await photoRepo.add(jpeg(), 16, 9);
+    await petRepo.create({ name: "有照片", species: "dog", sex: "unknown", chipHistory: [], anniversaries: [], photoId: photo.id });
+    const { calls, fetchMock } = server({});
+    await syncEngine.syncNow();
+    expect(calls).toEqual([`/api/photos/${photo.id}`, "/api/sync/push", "/api/sync/pull"]);
+    const [, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit];
+    expect(init.method).toBe("PUT");
+    const headers = init.headers as Record<string, string>;
+    expect(headers["content-type"]).toBe("image/jpeg");
+    expect(headers["x-photo-width"]).toBe("16");
+    expect(headers["x-photo-height"]).toBe("9");
+    expect(headers["x-photo-created-at"]).toBe(photo.createdAt);
+    expect(new Uint8Array(init.body as ArrayBuffer)).toEqual(new Uint8Array([0xff, 0xd8, 1, 2]));
+    expect((await photoRepo.get(photo.id))?.dirty).toBe(0);
+    expect(syncEngine.getStatus().pendingPhotos).toBe(0);
+  });
+
+  it("quota_exceeded stops photo uploads for the run, flags the status and still pushes rows", async () => {
+    await photoRepo.add(jpeg(), 1, 1);
+    await photoRepo.add(jpeg(), 1, 1);
+    await petRepo.create({ name: "文字照常", species: "dog", sex: "unknown", chipHistory: [], anniversaries: [] });
+    const { calls } = server({ photo: () => json({ error: "quota_exceeded" }, 413) });
+    await syncEngine.syncNow();
+    expect(calls.filter((c) => c.startsWith("/api/photos/"))).toHaveLength(1);
+    expect(calls).toContain("/api/sync/push");
+    expect(await photoRepo.countDirty()).toBe(2);
+    const s = syncEngine.getStatus();
+    expect(s.phase).toBe("idle");
+    expect(s.photoQuotaExceeded).toBe(true);
+    expect(s.pendingPhotos).toBe(2);
+    expect(await db.pets.where("dirty").equals(1).count()).toBe(0);
+  });
+
+  it("a later successful upload clears the quota flag", async () => {
+    await photoRepo.add(jpeg(), 1, 1);
+    let n = 0;
+    server({ photo: () => (++n === 1 ? json({ error: "quota_exceeded" }, 413) : { bytesUsed: 4 }) });
+    await syncEngine.syncNow();
+    expect(syncEngine.getStatus().photoQuotaExceeded).toBe(true);
+    await syncEngine.syncNow();
+    expect(syncEngine.getStatus().photoQuotaExceeded).toBe(false);
+    expect(await photoRepo.countDirty()).toBe(0);
+  });
+
+  it("too_large gives up on that photo, warns, and goes on to the next", async () => {
+    await photoRepo.add(jpeg(), 1, 1);
+    await photoRepo.add(jpeg(), 1, 1);
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    let n = 0;
+    const { calls } = server({ photo: () => (++n === 1 ? json({ error: "too_large" }, 413) : { bytesUsed: 4 }) });
+    await syncEngine.syncNow();
+    expect(calls.filter((c) => c.startsWith("/api/photos/"))).toHaveLength(2);
+    expect(await photoRepo.countDirty()).toBe(0);
+    expect(warn).toHaveBeenCalledTimes(1);
+    warn.mockRestore();
+  });
+
+  it("storage_unavailable backs off: the next run within ten minutes skips photos", async () => {
+    await photoRepo.add(jpeg(), 1, 1);
+    const { calls } = server({ photo: () => json({ error: "storage_unavailable" }, 503) });
+    await syncEngine.syncNow();
+    await syncEngine.syncNow();
+    expect(calls.filter((c) => c.startsWith("/api/photos/"))).toHaveLength(1);
+    expect(await photoRepo.countDirty()).toBe(1);
+    expect(syncEngine.getStatus().phase).toBe("idle");
+  });
+
+  it("going offline during a photo upload ends the run as offline with the photo still dirty", async () => {
+    await photoRepo.add(jpeg(), 1, 1);
+    server({ photo: () => { throw new TypeError("Failed to fetch"); } });
+    await syncEngine.syncNow();
+    expect(syncEngine.getStatus().phase).toBe("offline");
+    expect(await photoRepo.countDirty()).toBe(1);
+  });
+
+  it("clears the downloader's failure memory after a successful run", async () => {
+    const reset = vi.spyOn(photoDownloader, "reset");
+    server({});
+    await syncEngine.syncNow();
+    expect(reset).toHaveBeenCalledTimes(1);
+    reset.mockRestore();
+  });
+
+  it("start() re-syncs 3 s after a new photo", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "setInterval", "clearInterval"] });
+    const { calls } = server({});
+    syncEngine.start("hA");
+    await vi.waitFor(() => expect(syncEngine.getStatus().lastSyncedAt).toBeDefined());
+    const photo = await photoRepo.add(jpeg(), 1, 1);
+    await vi.waitFor(() => expect(syncEngine.getStatus().pendingPhotos).toBe(1));
+    expect(calls).not.toContain(`/api/photos/${photo.id}`);
+    await vi.advanceTimersByTimeAsync(3500);
+    await vi.waitFor(() => expect(syncEngine.getStatus().pendingPhotos).toBe(0));
+    expect(calls).toContain(`/api/photos/${photo.id}`);
+    syncEngine.stop();
+    vi.useRealTimers();
   });
 
   it("start() syncs once and re-syncs 3 s after a local write", async () => {
