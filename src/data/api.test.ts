@@ -67,4 +67,46 @@ describe("api", () => {
     const [, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit];
     expect((init.headers as Record<string, string>).Authorization).toBe("Bearer tok");
   });
+
+  it("putBytes sends raw bytes with the given headers and returns JSON", async () => {
+    const fetchMock = vi.fn(async () => json({ bytesUsed: 4 }));
+    vi.stubGlobal("fetch", fetchMock);
+    const bytes = new Uint8Array([1, 2, 3, 4]).buffer;
+    expect(await api.putBytes("/api/photos/x", bytes, { "content-type": "image/jpeg", "x-photo-width": "1" })).toEqual({ bytesUsed: 4 });
+    const [, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit];
+    expect(init.method).toBe("PUT");
+    expect(init.body).toBe(bytes);
+    expect(init.credentials).toBe("same-origin");
+    expect((init.headers as Record<string, string>)["x-photo-width"]).toBe("1");
+  });
+
+  it("putBytes maps errors like request(): JSON code, non-JSON page, SPA fallback", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => json({ error: "quota_exceeded" }, 413)));
+    await expect(api.putBytes("/api/photos/x", new ArrayBuffer(1), {})).rejects.toMatchObject({ status: 413, code: "quota_exceeded" });
+    vi.stubGlobal("fetch", vi.fn(async () => new Response("bad gateway", { status: 502, headers: { "content-type": "text/html" } })));
+    await expect(api.putBytes("/api/photos/x", new ArrayBuffer(1), {})).rejects.toMatchObject({ status: 502, code: "http_502" });
+    vi.stubGlobal("fetch", vi.fn(async () => new Response("<html>", { status: 200, headers: { "content-type": "text/html" } })));
+    await expect(api.putBytes("/api/photos/x", new ArrayBuffer(1), {})).rejects.toBeInstanceOf(NetworkError);
+  });
+
+  it("getBytes returns the body and headers of a JPEG response", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => new Response(new Uint8Array([9, 9]), { status: 200, headers: { "content-type": "image/jpeg", "x-photo-width": "12" } })));
+    const { bytes, headers } = await api.getBytes("/api/photos/x");
+    expect(new Uint8Array(bytes)).toEqual(new Uint8Array([9, 9]));
+    expect(headers.get("x-photo-width")).toBe("12");
+  });
+
+  it("getBytes: JSON 404 is ApiError, a 200 that is not a JPEG is NetworkError, a failed fetch is NetworkError, 401 calls the handler", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => json({ error: "not_found" }, 404)));
+    await expect(api.getBytes("/api/photos/x")).rejects.toMatchObject({ status: 404, code: "not_found" });
+    vi.stubGlobal("fetch", vi.fn(async () => new Response("<html>", { status: 200, headers: { "content-type": "text/html" } })));
+    await expect(api.getBytes("/api/photos/x")).rejects.toBeInstanceOf(NetworkError);
+    vi.stubGlobal("fetch", vi.fn(async () => { throw new TypeError("Failed to fetch"); }));
+    await expect(api.getBytes("/api/photos/x")).rejects.toBeInstanceOf(NetworkError);
+    const handler = vi.fn();
+    setUnauthorizedHandler(handler);
+    vi.stubGlobal("fetch", vi.fn(async () => json({ error: "unauthorized" }, 401)));
+    await expect(api.getBytes("/api/photos/x")).rejects.toMatchObject({ status: 401 });
+    expect(handler).toHaveBeenCalledTimes(1);
+  });
 });
