@@ -73,7 +73,7 @@ export default function AccountPage() {
 
   return (
     <>
-      <TopBar title="帳號與同步" back />
+      <TopBar title="帳號與同步" back="/more" />
       <main className="space-y-4 px-4">
         {params.get("login") === "error" && (
           <p role="alert" className="rounded-control bg-destructive/10 p-3 text-sm text-destructive">登入失敗,請再試一次。</p>
