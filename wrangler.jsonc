@@ -11,10 +11,15 @@
     "run_worker_first": ["/api/*", "/ics", "/ics/*"]
   },
   "d1_databases": [
-    { "binding": "DB", "database_name": "pet-health", "database_id": "00000000-0000-0000-0000-000000000000", "migrations_dir": "worker/migrations" }
+    {
+      "binding": "DB",
+      "database_name": "pet-health",
+      "database_id": "98b318bc-ebaf-4bfb-826c-7a566119711c",
+      "migrations_dir": "worker/migrations"
+    }
   ],
   "vars": {
     "APP_ORIGIN": "https://pet-health.pet-health.workers.dev",
-    "GOOGLE_CLIENT_ID": "REPLACE_WITH_GOOGLE_CLIENT_ID"
+    "GOOGLE_CLIENT_ID": "86361436284-7362mkgml397n1nrs8o1ddiq99j6ge1e.apps.googleusercontent.com"
   }
 }
