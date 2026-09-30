@@ -1,10 +1,12 @@
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { convertV4MiniflareOptions, Miniflare } from "miniflare";
 import { createApp } from "../app";
 import { createSession } from "../auth/session";
 import type { Env } from "../env";
 
-const MIGRATION = new URL("../migrations/0001_init.sql", import.meta.url);
+const MIGRATIONS_DIR = fileURLToPath(new URL("../migrations/", import.meta.url));
 
 export interface TestEnv {
   env: Env;
@@ -13,7 +15,7 @@ export interface TestEnv {
   dispose(): Promise<void>;
 }
 
-/** A real D1 (workerd SQLite) per test file; the migration is split on ';' and applied as a batch. */
+/** A real D1 (workerd SQLite) and KV per test file; every migration is split on ';' and applied in file-name order. */
 export async function createTestEnv(): Promise<TestEnv> {
   // Miniflare 5 takes a new config shape; the v4-style options go through its converter.
   const mf = new Miniflare(
@@ -21,10 +23,15 @@ export async function createTestEnv(): Promise<TestEnv> {
       modules: true,
       script: "export default { fetch() { return new Response(null, { status: 404 }); } }",
       d1Databases: { DB: "pet-health-test" },
+      kvNamespaces: { PHOTOS: "photos-test" },
     }),
   );
   const db = (await mf.getD1Database("DB")) as unknown as D1Database;
-  const sql = readFileSync(MIGRATION, "utf8")
+  const sql = readdirSync(MIGRATIONS_DIR)
+    .filter((f) => f.endsWith(".sql"))
+    .sort()
+    .map((f) => readFileSync(join(MIGRATIONS_DIR, f), "utf8"))
+    .join("\n")
     .split("\n")
     .filter((line) => !line.trim().startsWith("--"))
     .join("\n");
@@ -32,6 +39,7 @@ export async function createTestEnv(): Promise<TestEnv> {
   await db.batch(statements.map((s) => db.prepare(s)));
   const env: Env = {
     DB: db,
+    PHOTOS: (await mf.getKVNamespace("PHOTOS")) as unknown as KVNamespace,
     ASSETS: { fetch: async () => new Response("asset", { status: 200 }) },
     APP_ORIGIN: "http://localhost:5173",
     GOOGLE_CLIENT_ID: "test-client-id",

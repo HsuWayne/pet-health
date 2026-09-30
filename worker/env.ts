@@ -2,6 +2,7 @@ import type { SessionUser } from "./auth/session";
 
 export interface Env {
   DB: D1Database;
+  PHOTOS: KVNamespace;
   ASSETS: { fetch(request: Request): Promise<Response> };
   APP_ORIGIN: string;
   GOOGLE_CLIENT_ID: string;

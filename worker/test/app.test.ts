@@ -17,6 +17,11 @@ describe("app skeleton", () => {
     expect(row?.n).toBe(0);
   });
 
+  it("applies every migration in order", async () => {
+    const row = await t.db.prepare("SELECT count(*) AS n FROM photos").first<{ n: number }>();
+    expect(row?.n).toBe(0);
+  });
+
   it("keeps the stateless /ics?d= echo", async () => {
     const d = Buffer.from("BEGIN:VCALENDAR\r\nEND:VCALENDAR\r\n").toString("base64url");
     const res = await t.app.request(`/ics?d=${d}`, {}, t.env);
