@@ -42,4 +42,33 @@ describe("photoRepo", () => {
     expect(await photoRepo.sweepOrphans()).toBe(1);
     expect((await photoRepo.listAll()).map((p) => p.id).sort()).toEqual([avatar.id, attached.id, freshOrphan.id].sort());
   });
+
+  it("new photos are dirty; listDirty, countDirty and markUploaded track upload state", async () => {
+    const a = await photoRepo.add(new Blob([new Uint8Array([1])], { type: "image/jpeg" }), 1, 1);
+    const b = await photoRepo.add(new Blob([new Uint8Array([2])], { type: "image/jpeg" }), 1, 1);
+    expect(a.dirty).toBe(1);
+    expect(await photoRepo.countDirty()).toBe(2);
+    expect(await photoRepo.listDirty(1)).toHaveLength(1);
+    await photoRepo.markUploaded(a.id);
+    expect(await photoRepo.countDirty()).toBe(1);
+    expect((await photoRepo.listDirty(10)).map((p) => p.id)).toEqual([b.id]);
+    expect((await photoRepo.get(a.id))?.dirty).toBe(0);
+  });
+
+  it("putRemote stores a clean photo and is idempotent", async () => {
+    const meta = { id: "remote-1", width: 10, height: 20, byteSize: 3, createdAt: "2026-09-30T00:00:00.000Z" };
+    await photoRepo.putRemote(meta, new Uint8Array([1, 2, 3]).buffer);
+    await photoRepo.putRemote(meta, new Uint8Array([1, 2, 3]).buffer);
+    const p = await photoRepo.get("remote-1");
+    expect(p).toMatchObject({ width: 10, height: 20, byteSize: 3, dirty: 0 });
+    expect(p!.blob.type).toBe("image/jpeg");
+    expect(new Uint8Array(await p!.blob.arrayBuffer())).toEqual(new Uint8Array([1, 2, 3]));
+    expect(await photoRepo.countDirty()).toBe(0);
+    expect(await photoRepo.listAll()).toHaveLength(1);
+  });
+
+  it("rows restored from a backup are dirty", () => {
+    const row = photoRepo.rowFromBytes({ id: "x", width: 1, height: 1, byteSize: 1, createdAt: "2026-09-30T00:00:00.000Z" }, new Uint8Array([1]));
+    expect(row.dirty).toBe(1);
+  });
 });

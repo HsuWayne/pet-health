@@ -26,3 +26,24 @@ describe("AppDB v5 upgrade", () => {
     upgraded.close();
   });
 });
+
+describe("AppDB v6 upgrade", () => {
+  it("marks every existing photo dirty", async () => {
+    const name = `upgrade-${crypto.randomUUID()}`;
+    const legacy = new Dexie(name);
+    legacy.version(5).stores({
+      settings: "key",
+      pets: "id, archivedAt, updatedAt, dirty",
+      records: "id, petId, occurredAt, [petId+occurredAt], [petId+type+occurredAt], &occurrenceKey, dirty",
+      photos: "id",
+      schedules: "id, petId, updatedAt, dirty",
+    });
+    await legacy.table("photos").add({ id: "ph1", bytes: new Uint8Array([1]).buffer, type: "image/jpeg", width: 1, height: 1, byteSize: 1, createdAt: "2026-09-01T00:00:00.000Z" });
+    legacy.close();
+
+    const upgraded = new AppDB(name);
+    expect((await upgraded.photos.get("ph1"))?.dirty).toBe(1);
+    expect(await upgraded.photos.where("dirty").equals(1).count()).toBe(1);
+    upgraded.close();
+  });
+});

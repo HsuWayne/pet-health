@@ -11,6 +11,9 @@ interface StoredPhoto extends Omit<Photo, "blob"> {
   type: string;
 }
 
+/** What a backup or the server carries about a photo: everything but the bytes and the local upload flag. */
+export type PhotoMeta = Omit<Photo, "blob" | "dirty">;
+
 function toPhoto({ bytes, type, ...rest }: StoredPhoto): Photo {
   return { ...rest, blob: new Blob([bytes], { type }) };
 }
@@ -25,6 +28,7 @@ export const photoRepo = {
       height,
       byteSize: blob.size,
       createdAt: nowIso(),
+      dirty: 1,
     };
     await db.photos.add(stored as unknown as Photo);
     return toPhoto(stored);
@@ -40,9 +44,25 @@ export const photoRepo = {
     const rows = (await db.photos.toArray()) as unknown as StoredPhoto[];
     return rows.map(toPhoto);
   },
-  /** Row shape the photos table stores, for bulk restore; typed as Photo because the table is declared that way. */
-  rowFromBytes(meta: Omit<Photo, "blob">, bytes: Uint8Array): Photo {
-    const stored: StoredPhoto = { ...meta, bytes: bytes.slice().buffer, type: "image/jpeg" };
+  /** Photos the server has not received yet, oldest ids first (primary-key order). */
+  async listDirty(limit: number): Promise<Photo[]> {
+    const rows = (await db.photos.where("dirty").equals(1).limit(limit).toArray()) as unknown as StoredPhoto[];
+    return rows.map(toPhoto);
+  },
+  countDirty(): Promise<number> {
+    return db.photos.where("dirty").equals(1).count();
+  },
+  async markUploaded(id: string): Promise<void> {
+    await db.photos.update(id, { dirty: 0 });
+  },
+  /** A photo downloaded from the server is already there: clean. `put` so a second download of the same id is harmless. */
+  async putRemote(meta: PhotoMeta, bytes: ArrayBuffer): Promise<void> {
+    const stored: StoredPhoto = { ...meta, bytes, type: "image/jpeg", dirty: 0 };
+    await db.photos.put(stored as unknown as Photo);
+  },
+  /** Row shape the photos table stores, for bulk restore; restored photos are local changes the server has not seen. */
+  rowFromBytes(meta: PhotoMeta, bytes: Uint8Array): Photo {
+    const stored: StoredPhoto = { ...meta, bytes: bytes.slice().buffer, type: "image/jpeg", dirty: 1 };
     return stored as unknown as Photo;
   },
   /**

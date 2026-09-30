@@ -49,8 +49,21 @@ export class AppDB extends Dexie {
         // Everything that exists before sync is a local change the server has never seen.
         for (const name of ["pets", "records", "schedules"]) await tx.table(name).toCollection().modify({ dirty: 1 });
       });
+    // M3-B: photos.dirty drives blob upload. photos is still not a sync table (no rev); a photo
+    // that exists before this version is one the server has never seen.
+    this.version(6)
+      .stores({
+        settings: "key",
+        pets: "id, archivedAt, updatedAt, dirty",
+        records: "id, petId, occurredAt, [petId+occurredAt], [petId+type+occurredAt], &occurrenceKey, dirty",
+        photos: "id, dirty",
+        schedules: "id, petId, updatedAt, dirty",
+      })
+      .upgrade(async (tx) => {
+        await tx.table("photos").toCollection().modify({ dirty: 1 });
+      });
   }
 }
 
 export const db = new AppDB();
-export const SCHEMA_VERSION = 5;
+export const SCHEMA_VERSION = 6;

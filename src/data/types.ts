@@ -100,6 +100,8 @@ export interface Photo {
   height: number;
   byteSize: number;
   createdAt: string;
+  /** 1 = not yet uploaded to the household's server storage (M3-B). Local only, never in a backup. */
+  dirty: Dirty;
 }
 
 /** 0 = Sunday … 6 = Saturday (JS Date.getDay convention). */

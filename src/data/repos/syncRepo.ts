@@ -74,10 +74,11 @@ export const syncRepo = {
     await table(name).delete(id);
   },
 
-  /** Entering a household: everything local is new to that household. */
+  /** Entering a household: everything local, photos included, is new to that household. */
   async markAllDirty(): Promise<void> {
-    await db.transaction("rw", [...SYNC_STORES, db.settings], async () => {
+    await db.transaction("rw", [...SYNC_STORES, db.photos, db.settings], async () => {
       for (const t of SYNC_TABLES) await table(t).toCollection().modify({ dirty: 1 });
+      await db.photos.toCollection().modify({ dirty: 1 });
       await db.settings.put({ key: SETTING_KEYS.syncCursor, value: 0 });
     });
   },

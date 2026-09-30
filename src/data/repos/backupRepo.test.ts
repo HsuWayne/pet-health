@@ -96,4 +96,15 @@ describe("backupRepo", () => {
     expect(await settingsRepo.get(SETTING_KEYS.account, null)).toEqual({ user: { id: "u" } });
     expect(await settingsRepo.get(SETTING_KEYS.currentPetId, null)).toBe("p9");
   });
+
+  it("exports photo metadata without dirty and restores photos dirty", async () => {
+    const photo = await photoRepo.add(new Blob([new Uint8Array([7])], { type: "image/jpeg" }), 1, 1);
+    await photoRepo.markUploaded(photo.id);
+    await petRepo.create({ name: "P", species: "dog", sex: "unknown", chipHistory: [], anniversaries: [], photoId: photo.id });
+    const { data, photos } = await backupRepo.exportAll();
+    expect(data.photos).toHaveLength(1);
+    expect(data.photos[0]).not.toHaveProperty("dirty");
+    await backupRepo.replaceAll(data, photos);
+    expect((await photoRepo.get(photo.id))?.dirty).toBe(1);
+  });
 });

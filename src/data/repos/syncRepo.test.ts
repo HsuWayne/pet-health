@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { db } from "@/data/db";
 import { petRepo } from "@/data/repos/petRepo";
+import { photoRepo } from "@/data/repos/photoRepo";
 import { recordRepo } from "@/data/repos/recordRepo";
 import { scheduleRepo } from "@/data/repos/scheduleRepo";
 import { SETTING_KEYS, settingsRepo } from "@/data/repos/settingsRepo";
@@ -116,5 +117,12 @@ describe("syncRepo", () => {
     expect(await syncRepo.getCursor()).toBe(0);
     expect(await syncRepo.getSyncHouseholdId()).toBeNull();
     expect(await settingsRepo.get(SETTING_KEYS.account, null)).toEqual({ user: { id: "u" } });
+  });
+
+  it("markAllDirty also flags uploaded photos", async () => {
+    const p = await photoRepo.add(new Blob([new Uint8Array([1])], { type: "image/jpeg" }), 1, 1);
+    await photoRepo.markUploaded(p.id);
+    await syncRepo.markAllDirty();
+    expect(await photoRepo.countDirty()).toBe(1);
   });
 });
