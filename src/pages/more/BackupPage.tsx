@@ -46,7 +46,7 @@ export default function BackupPage() {
       const outcome = await shareOrDownload(file);
       if (outcome === "cancelled") return;
       await settingsRepo.set(SETTING_KEYS.lastBackupAt, exportedAt);
-      toast.success(outcome === "shared" ? "已交給分享面板,請選「儲存到檔案」" : "已下載備份檔");
+      toast.success(outcome === "shared" ? "備份完成" : "已下載備份檔");
     } catch (err) {
       console.error(err);
       toast.error("匯出失敗,請再試一次");

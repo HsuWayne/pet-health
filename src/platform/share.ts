@@ -10,7 +10,8 @@ export function canShareFiles(): boolean {
 export async function shareOrDownload(file: File): Promise<"shared" | "downloaded" | "cancelled"> {
   if (canShareFiles() && navigator.canShare({ files: [file] })) {
     try {
-      await navigator.share({ files: [file], title: file.name });
+      // No title: iOS "Save to Files" would store it as a separate "文字" file next to the zip.
+      await navigator.share({ files: [file] });
       return "shared";
     } catch (err) {
       if (err instanceof DOMException && err.name === "AbortError") return "cancelled";

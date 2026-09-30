@@ -11,7 +11,7 @@ describe("shareOrDownload", () => {
     vi.stubGlobal("navigator", { share, canShare: () => true });
     expect(canShareFiles()).toBe(true);
     expect(await shareOrDownload(file)).toBe("shared");
-    expect(share).toHaveBeenCalledWith({ files: [file], title: "x.zip" });
+    expect(share).toHaveBeenCalledWith({ files: [file] });
   });
 
   it("reports cancellation", async () => {
