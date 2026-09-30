@@ -54,7 +54,7 @@ export function WipeLocalDialog({ open, onOpenChange, reason }: Props) {
           <DialogDescription>
             {reason ? `${reason} ` : ""}所有寵物、紀錄、照片與提醒都會從這台裝置刪除,無法復原。建議先
             <Link to="/more/backup" className="underline" onClick={close}>匯出備份</Link>
-            。照片這一版還不會同步,清空後照片不會回來;其他資料會由同步重新下載。
+            。清空後資料會由同步重新下載,照片會在顯示時重新下載。
           </DialogDescription>
         </DialogHeader>
         <Label className="flex min-h-11 cursor-pointer items-center gap-3 text-sm">

@@ -7,6 +7,7 @@ import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { WipeLocalDialog } from "@/components/account/WipeLocalDialog";
 import { Button } from "@/components/ui/button";
 import { api, ApiError } from "@/data/api";
+import { formatMb, usageRatio } from "@/domain/photoUsage";
 import type { InviteCreated, InviteMode, InvitePending } from "@/domain/sync/types";
 import { dayKey } from "@/domain/time";
 import { useAccount } from "@/hooks/useAccount";
@@ -40,7 +41,10 @@ export default function HouseholdPage() {
   }, []);
 
   useEffect(() => {
-    if (account.status === "ready") void load();
+    if (account.status === "ready") {
+      void load();
+      void accountStore.refresh();
+    }
   }, [account.status, load]);
 
   // Kept mounted in every branch: after leave/delete the account leaves `ready` while this dialog is open.
@@ -68,6 +72,8 @@ export default function HouseholdPage() {
   const me = account.user;
   const householdName = account.household.name;
   const lastMember = members !== undefined && members.length <= 1;
+  const ratio = usageRatio(account.household.photoBytesUsed, account.household.photoQuotaBytes);
+  const quotaFull = ratio >= 1;
 
   async function invite(mode: InviteMode) {
     setInviting(true);
@@ -158,6 +164,17 @@ export default function HouseholdPage() {
               </li>
             ))}
           </ul>
+        </section>
+
+        <section className="space-y-2 rounded-card bg-card p-4 shadow-card">
+          <h2 className="font-heading text-base">照片用量</h2>
+          <p className={`text-sm ${quotaFull ? "text-destructive" : "text-muted-foreground"}`}>
+            {formatMb(account.household.photoBytesUsed)} / {formatMb(account.household.photoQuotaBytes)}
+            {quotaFull && " · 空間已滿,刪掉不需要的照片後隔天會釋放"}
+          </p>
+          <div role="progressbar" aria-label="照片用量" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(ratio * 100)} className="h-2 overflow-hidden rounded-pill bg-muted">
+            <div className={`h-full ${quotaFull ? "bg-destructive" : "bg-primary"}`} style={{ width: `${ratio * 100}%` }} />
+          </div>
         </section>
 
         <section className="space-y-3 rounded-card bg-card p-4 shadow-card">

@@ -13,6 +13,7 @@ export function PetAvatar({ pet, size = 40 }: PetAvatarProps) {
   const Icon = pet.species === "cat" ? Cat : Dog;
   return (
     <span
+      title={!url && pet.photoId ? "照片尚未下載" : undefined}
       className="flex shrink-0 items-center justify-center overflow-hidden rounded-pill bg-primary-soft text-primary"
       style={{ width: size, height: size }}
     >

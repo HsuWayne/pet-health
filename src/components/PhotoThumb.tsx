@@ -15,7 +15,7 @@ export function PhotoThumb({ photoId, size = 64, alt = "照片", onClick }: Phot
   ) : (
     <Image size={20} aria-hidden="true" className="text-muted-foreground" />
   );
-  const title = url ? undefined : "照片在另一台裝置";
+  const title = url ? undefined : "照片尚未下載";
   const cls = "flex shrink-0 items-center justify-center overflow-hidden rounded-control bg-muted";
   if (!onClick) {
     return (

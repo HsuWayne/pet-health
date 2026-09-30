@@ -35,3 +35,15 @@ test("privacy page renders", async ({ page }) => {
   await expect(page.getByRole("heading", { name: "關於與隱私" })).toBeVisible();
   await expect(page.getByText("怎麼帶走或刪除")).toBeVisible();
 });
+
+test("household page shows the photo usage from the account", async ({ page }) => {
+  const household = { id: "h1", name: "我們家", joinedAt: "2026-09-01T00:00:00.000Z", icsToken: "tok", photoBytesUsed: 12_897_485, photoQuotaBytes: 314_572_800 };
+  await page.route("**/api/me", (route) => route.fulfill({ json: { user: { id: "u1", email: "me@example.com", displayName: "我" }, household } }));
+  await page.route("**/api/households/members", (route) => route.fulfill({ json: [{ id: "u1", displayName: "我", email: "me@example.com", joinedAt: "2026-09-01T00:00:00.000Z" }] }));
+  await page.route("**/api/households/invites", (route) => route.fulfill({ json: [] }));
+  await page.route("**/api/sync/**", (route) => route.fulfill({ status: 503, json: { error: "retry" } }));
+  await page.goto("/more/household");
+  await expect(page.getByRole("heading", { name: "照片用量" })).toBeVisible();
+  await expect(page.getByText("12.3 MB / 300.0 MB")).toBeVisible();
+  await expect(page.getByRole("progressbar", { name: "照片用量" })).toHaveAttribute("aria-valuenow", "4");
+});

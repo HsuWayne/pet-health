@@ -35,6 +35,11 @@ export function SyncStatusCard() {
         {s.lastSyncedAt ? `上次同步 ${dayKey(s.lastSyncedAt)} ${timeLabel(s.lastSyncedAt)}` : "還沒有同步過"}
         {s.pendingCount > 0 && ` · 待上傳 ${s.pendingCount} 筆`}
       </p>
+      {s.pendingPhotos > 0 && (
+        <p className={`text-xs ${s.photoQuotaExceeded ? "text-destructive" : "text-muted-foreground"}`}>
+          {s.photoQuotaExceeded ? `家庭照片空間已滿,${s.pendingPhotos} 張未上傳` : `照片 ${s.pendingPhotos} 張待上傳`}
+        </p>
+      )}
       {s.phase === "error" && (
         <p role="alert" className="text-sm text-destructive">同步失敗:{s.errorMessage ?? "未知錯誤"}。會在下次連線或開啟 App 時再試。</p>
       )}
