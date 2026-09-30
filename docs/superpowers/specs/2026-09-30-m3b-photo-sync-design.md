@@ -191,26 +191,33 @@ export default {
 
 每天一次,純函式(測試直接呼叫,不經 Cron):
 
+下面的「live 引用」子查詢(`<referenced>`)在第 0、1 步共用:
+
+```sql
+SELECT je.value FROM sync_rows sr, json_each(json_extract(sr.data, '$.photoIds')) je
+ WHERE sr.household_id = ?hid AND sr.table_name = 'records' AND sr.deleted_at IS NULL AND je.value IS NOT NULL
+UNION
+SELECT json_extract(sr.data, '$.photoId') FROM sync_rows sr
+ WHERE sr.household_id = ?hid AND sr.table_name = 'pets' AND sr.deleted_at IS NULL
+   AND json_extract(sr.data, '$.photoId') IS NOT NULL
+```
+
+兩個分支都明確濾掉 NULL:`photoIds` 陣列裡若有 JSON `null`,`NOT IN` 碰到 NULL 會什麼都不符合,整個家庭的孤兒就永遠標不到。
+
+0. **復活**:對每個 `households` 列執行 `UPDATE photos SET deleted_at = NULL WHERE household_id = ?hid AND deleted_at IS NOT NULL AND id IN (<referenced>)`。標記之後才 push 上來的紀錄(例如裝置離線好幾天)會把照片救回來;筆數記為 `revived`。
 1. **標記孤兒**:對每個 `households` 列執行
 
    ```sql
    UPDATE photos SET deleted_at = ?now
    WHERE household_id = ?hid AND deleted_at IS NULL AND uploaded_at < ?now_minus_24h
-     AND id NOT IN (
-       SELECT je.value FROM sync_rows sr, json_each(json_extract(sr.data, '$.photoIds')) je
-        WHERE sr.household_id = ?hid AND sr.table_name = 'records' AND sr.deleted_at IS NULL
-       UNION
-       SELECT json_extract(sr.data, '$.photoId') FROM sync_rows sr
-        WHERE sr.household_id = ?hid AND sr.table_name = 'pets' AND sr.deleted_at IS NULL
-          AND json_extract(sr.data, '$.photoId') IS NOT NULL
-     )
+     AND id NOT IN (<referenced>)
    ```
 
-   24 小時緩衝讓「照片已上傳、紀錄還沒 push」的間隙不會被誤刪。封存的寵物仍是 live 列,其照片保留。
-2. **刪除已標記**:`SELECT household_id, id FROM photos WHERE deleted_at IS NOT NULL ORDER BY deleted_at LIMIT 200` → 逐張 `store.delete(key)` → 成功的 `DELETE FROM photos WHERE household_id = ? AND id = ?`。單張 delete 拋錯就停止這一輪(留到明天);200 的上限確保一天用不到 KV 的 1,000 次刪除額度。
-3. 回 `{ marked, deleted }` 供測試與 `console.log`。
+   24 小時緩衝讓「照片已上傳、紀錄還沒 push」的間隙不會被誤標。封存的寵物仍是 live 列,其照片保留。
+2. **刪除標記滿七天的**(`SWEEP_DELETE_AFTER_MS` = 7 天):`SELECT household_id, id FROM photos WHERE deleted_at IS NOT NULL AND deleted_at < ?now_minus_7d ORDER BY deleted_at, id LIMIT 200` → 逐張 `store.delete(key)` → 成功的 `DELETE FROM photos WHERE household_id = ? AND id = ?`。單張 delete 拋錯就停止這一輪(留到明天);200 的上限確保一天用不到 KV 的 1,000 次刪除額度。標記到刪除之間的七天內,第 0 步都能讓照片復活。
+3. 回 `{ marked, revived, deleted }` 供測試與 `console.log`。
 
-`DELETE /api/households`(刪除家庭)的 batch 多一句 `UPDATE photos SET deleted_at = ? WHERE household_id = ?`;`households` 列已刪,所以用量不會再顯示;KV 值在幾天內由 Cron 清完。
+`DELETE /api/households`(刪除家庭)的 batch 多一句 `UPDATE photos SET deleted_at = ? WHERE household_id = ?`;`households` 列已刪,所以用量不會再顯示。這個家庭已沒有 `sync_rows`,照片不會復活,標記七天後由 Cron 清完。
 
 ### 4.6 Push race 修法(`worker/sync/routes.ts`,協定不變)
 
@@ -260,6 +267,8 @@ api.getBytes(path: string): Promise<{ bytes: ArrayBuffer; headers: Headers }>
 add(blob, width, height)            // dirty: 1(現有簽章不變)
 listDirty(limit: number): Promise<Photo[]>
 countDirty(): Promise<number>
+listPending(limit: number): Promise<Photo[]>      // dirty 且被寵物或 live 紀錄引用(引擎用這組)
+countPending(): Promise<number>
 markUploaded(id: string): Promise<void>            // dirty: 0
 putRemote(meta: Omit<Photo, "blob" | "dirty">, bytes: ArrayBuffer): Promise<void>  // put, dirty: 0, 冪等
 rowFromBytes(meta, bytes)           // dirty: 1(備份還原)
@@ -274,15 +283,16 @@ UI 仍不直接 import `@/data/db`。
 
 `pushPhotos()`:
 - 若 `photoRetryAfter` 在未來 → 直接 return。
-- 迴圈:`photoRepo.listDirty(1)` 取一張 → `api.putBytes("/api/photos/<id>", bytes, { "content-type": "image/jpeg", "x-photo-width", "x-photo-height", "x-photo-created-at" })` → `markUploaded(id)`;沒有 dirty 列時結束。循序上傳,不併發。
+- 迴圈:`photoRepo.listPending(1)` 取一張 → `api.putBytes("/api/photos/<id>", bytes, { "content-type": "image/jpeg", "x-photo-width", "x-photo-height", "x-photo-created-at" })` → `markUploaded(id)`;沒有待上傳的照片時結束。循序上傳,不併發。
+- 只上傳「本機寵物或 live 紀錄引用」的 dirty 照片(`listPending` / `countPending` 以 `referencedPhotoIds(pets, records)` 過濾)。表單還開著時挑的照片,要等紀錄存檔後才上傳,所以伺服器上不會有「照片到了、紀錄超過一輪同步還沒到」的情況;取消表單的照片也不會花掉 KV 寫入次數與配額。
 - 錯誤:
-  - `ApiError 413 quota_exceeded` → `set({ photoQuotaExceeded: true })`,結束 `pushPhotos`(文字照常 push)。
+  - `ApiError 413 quota_exceeded` → `set({ photoQuotaExceeded: true })`,並設 `photoRetryAfter = Date.now() + 10 分鐘`,結束 `pushPhotos`(文字照常 push)。配額滿時每 10 分鐘才重試一次,不會每 30 秒重傳整張照片。
   - `ApiError 413 too_large` 或 `400` → `markUploaded(id)` + `console.warn`,繼續下一張。
   - `ApiError 503 storage_unavailable` → `photoRetryAfter = Date.now() + 10 分鐘`,結束 `pushPhotos`。
   - 其他(含 `NetworkError`、401、403)→ 往外丟,由 `run()` 現有分支處理。
 - 成功上傳任一張時把 `photoQuotaExceeded` 清掉。
 
-`SyncStatus` 加 `pendingPhotos: number` 與 `photoQuotaExceeded?: boolean`。`start()` 多訂一個 `liveQuery(() => photoRepo.countDirty())`,數字上升時同樣觸發 debounced sync;`stop()` 一併取消。
+`SyncStatus` 加 `pendingPhotos: number`(= `photoRepo.countPending()`)與 `photoQuotaExceeded?: boolean`。`start()` 多訂一個 `liveQuery(() => photoRepo.countPending())`,數字上升時同樣觸發 debounced sync;`stop()` 一併取消。
 
 每輪 `run()` 成功結束(pull 完)呼叫 `photoDownloader.reset()`:pull 進來的新紀錄可能指到剛上傳好的照片。
 
@@ -298,7 +308,7 @@ photoDownloader.reset(): void
 - `ensure(id)`:帳號狀態不是「已登入且有家庭」→ 直接 return(未登入永遠不發請求)。同一 id 進行中只發一次;`retryAt` 在未來的 id 略過。否則排進佇列(併發上限 4)。
 - 工作:`api.getBytes("/api/photos/<id>")` → 從 header 取寬高與 createdAt → `photoRepo.putRemote({ id, width, height, byteSize: bytes.byteLength, createdAt }, bytes)`。現有的 `useLiveQuery` 讓 `usePhotoUrl` 自動拿到 blob。
 - 任何失敗(404、`NetworkError`、其他)→ `retryAt = Date.now() + 60 秒`;不拋出、不 toast。
-- `reset()` 清掉整張 retry 表(不中斷進行中的請求)。
+- `reset()` 清掉整張 retry 表(不中斷進行中的請求),並把表裡每個 id 重新 `ensure`:`usePhotoUrl` 對同一個「本機沒有」的狀態只問一次,掛著的佔位圖不會再問,所以同步成功後的重試由 downloader 負責。成功過的 id 不在表裡,不會重抓。
 - 帳號狀態從 `accountStore.getState()` 讀,不訂閱。
 
 ### 5.5 `usePhotoUrl`
@@ -319,11 +329,13 @@ photoDownloader.reset(): void
 
 ## 6. 錯誤處理與邊界
 
-- 另一台裝置還沒上傳:`GET` 回 404 `not_found` → 負快取 60 秒;元件重新掛載或 `reset()` 後再試。
+- 另一台裝置還沒上傳:`GET` 回 404 `not_found` → 負快取 60 秒;元件重新掛載,或下一輪同步成功後 `reset()` 重新排入時再試。
 - KV 最終一致:PUT 後 60 秒內別的節點 `GET` 可能 404 `not_ready` → 同上。
 - 首次整批上傳超過 KV 每日 1,000 次寫入:503 → 10 分鐘後再試,隔天(UTC 00:00 重設)續傳;狀態顯示「照片 N 張待上傳」。iOS 沒有背景 JS,上傳只在 App 開著時進行(與文字同步相同的平台限制)。
-- 配額滿:上傳停止,文字照常同步;家庭頁顯示紅色用量;刪紀錄後隔天 Cron 回收。
-- 使用者挑了照片又取消表單:本機 dirty 照片 1 小時後被 `sweepOrphans` 清掉;若在那之前已上傳,伺服器 24 小時後由 Cron 標記回收。
+- 配額滿:上傳停止,每 10 分鐘重試一次,文字照常同步;家庭頁顯示紅色用量;刪紀錄後隔天 Cron 標記,七天後回收。
+- 使用者挑了照片又取消表單:照片沒有被引用,不會上傳;本機 dirty 照片 1 小時後被 `sweepOrphans` 清掉。
+- 照片已上傳、紀錄晚了好幾天才 push(存完就把 App 收到背景):Cron 滿 24 小時會標記照片,但七天內紀錄到了就在下一輪復活,不會被刪。
+- 備份時有被引用、但這台裝置沒有的照片(拍照的裝置還沒上傳,或這台還沒下載):匯出照常產生檔案,成功提示改成「…但有 N 張照片尚未下載,沒有包含在備份裡」;還原時這不是錯誤,只在檔案摘要下以灰字提示「有 N 張照片不在備份檔裡…還原後登入同步會自動取回」,還原鈕照常可按。備份檔列出、但 zip 裡缺檔的照片仍是錯誤。
 - 網址列直接開 `/api/photos/:id`:同 session 有家庭就能看到自己家庭的照片,跨家庭 404。
 - 未登入:`photoDownloader.ensure` 不發請求;`pushPhotos` 不會執行(引擎沒 start)。
 
@@ -382,9 +394,11 @@ harness:Miniflare 選項加 `kvNamespaces: ["PHOTOS"]`,`env.PHOTOS = await mf.ge
 
 - iOS 沒有背景 JS:上傳與下載只在 App 開著時進行。
 - KV 免費額度是整個帳號共用的 1 GB;300 MB/家庭的常數在家庭數多起來時要調低或換 R2。
-- 沒有轉圈動畫;照片下載失敗只會在 60 秒後或重新掛載時默默重試。
+- 沒有轉圈動畫;照片下載失敗只會在 60 秒後、重新掛載時,或下一輪同步成功後默默重試。
 - `too_large` / `400` 的照片會被標為已上傳而永遠不同步(實務上不會發生:所有照片都經過 `compressToJpeg`)。
-- 刪除家庭後 KV 值最多幾天內才清完(每天 200 張)。
+- 伺服器上沒被引用的照片標記後保留七天才刪,這段期間 KV 值仍佔空間(不計入配額);刪除家庭後的照片也是七天後才開始清(每天 200 張)。
+- 紀錄離線超過七天(照片已上傳)才 push:照片已被刪除,其他裝置只看到佔位圖;原裝置的照片已是 `dirty: 0`,不會重傳。
+- 備份只含這台裝置上已有的照片;缺的照片要靠還原後登入同步取回,若照片從未上傳過則取不回。
 
 ## 12. 換 R2 的路徑(備忘)
 

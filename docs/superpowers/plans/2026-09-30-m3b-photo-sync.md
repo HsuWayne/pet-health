@@ -2428,14 +2428,29 @@ git commit -m "docs: M3-B photo sync rules, planning doc alignment and execution
 ### 待最終審查分級的 minor
 
 - **Task 1**:app.test 的 migration 順序測試只檢查 photos 表存在;harness 的 `--` 過濾會丟掉縮排的註解行(既有問題)。
-- **Task 2**:讀 body 前沒有 content-length 預檢;配額「檢查後寫入」不是原子(超額有上限,屬 spec 設計);對 live id 以更大的 bytes 重傳會略過配額;`z.coerce.number` 接受 "1e3" 當寬高;photos.test 的 `/api/me` 斷言依賴前面測試的狀態;沒有 revive 時配額檢查的測試;KV put 之後 D1 失敗 → 500 並留下孤兒 KV 值(客戶端會重試,sweep 看不到它)。
-- **Task 3**:`photoIds` 內若有 JSON null,`NOT IN` 會什麼都不標(安全失敗;註解說得過頭,加 `je.value IS NOT NULL` 可修);計畫指定的 store 失敗路徑 `console.error` 會在測試輸出印 stack;缺少已軟刪寵物 photoId、跨家庭隔離與 scheduled export 的測試;標記迴圈每個家庭一次 D1 呼叫。
-- **Task 4**:routes.ts 的過期註解(「under the guard last_rev is exactly expected」——實際是 bump 釘住它);`readPhase` 的 `.first()!` 在 bump 失敗後家庭被刪時會丟例外(500 而非 503);「nothing to write never touches last_rev」測試依賴前一個測試的 lww 列;沒有 HTTP 層 503 retry 對應的測試。
+- **Task 2**:讀 body 前沒有 content-length 預檢;配額「檢查後寫入」不是原子(超額有上限,屬 spec 設計);對 live id 以更大的 bytes 重傳會略過配額;`z.coerce.number` 接受 "1e3" 當寬高;photos.test 的 `/api/me` 斷言依賴前面測試的狀態;KV put 之後 D1 失敗 → 500 並留下孤兒 KV 值(客戶端會重試,sweep 看不到它)。
+- **Task 3**:計畫指定的 store 失敗路徑 `console.error` 會在測試輸出印 stack;缺少已軟刪寵物 photoId 與 scheduled export 的測試;標記迴圈每個家庭一次 D1 呼叫。
+- **Task 4**:`readPhase` 的 `.first()!` 在 bump 失敗後家庭被刪時會丟例外(500 而非 503);「nothing to write never touches last_rev」測試依賴前一個測試的 lww 列;沒有 HTTP 層 503 retry 對應的測試。
 - **Task 5**:`listDirty` 註解寫「oldest ids first」,實際是主鍵(UUID)順序;缺少 `listDirty(0)` 與空表升級測試。
 - **Task 6**:測試未斷言 `putBytes` 的 accept header / GET 方法 / Authorization,也沒有 `putBytes` 401;`image/jpeg` content-type 檢查區分大小寫。
-- **Task 7**:`resetForTests()` 可能與落後的下載 `finally` 競爭(僅測試);缺少的 header 使寬高存成 `Number(null)=0` / NaN 而不報錯;`URL.createObjectURL` mock 在該測試檔內洩漏;下載失敗後 hook 不會再呼叫 `ensure()`(需重新掛載或 id 改變),所以單獨 `reset()` 不會重試仍掛載的佔位(候選修法:`reset()` 重新排入它忘掉的 id)。
+- **Task 7**:`resetForTests()` 可能與落後的下載 `finally` 競爭(僅測試);缺少的 header 使寬高存成 `Number(null)=0` / NaN 而不報錯;`URL.createObjectURL` mock 在該測試檔內洩漏。
 - **Task 8**:fake-timer 照片測試沒有在 finally 還原計時器;`photoQuotaExceeded` 只在上傳成功時清除;缺少 400 狀態放棄分支的測試;第一次 photo-count 發出時多餘的 `schedule()`。
 - **Task 9**:家庭頁每次進入 ready 多打一次 `/api/me`;缺少配額全滿文字 / 顏色與 SyncStatusCard 照片行的測試。
+
+### 最終審查後修正(2026-09-30)
+
+最終審查(`104de79..aa3a556`)判定「修完再上線」:一項 Critical、兩項 Important,另外兩項 minor 列為上線前修。修正分三個 commit:`af76f0c`(Worker)、`bc84865`(客戶端)、本次文件提交。上面 minor 清單已移除這次修掉的項目,其餘(含 M2 每輪照片上限、M4 同 id 並行 PUT、Task 4 `.first()!` 500 vs 503、D1 失敗後的孤兒 KV 值)維持延後。
+
+- **C1 照片先上傳、紀錄晚 push 會被 Cron 永久刪掉。**
+  - 客戶端:`photoRepo.listPending` / `countPending` 只看被寵物或 live 紀錄引用的 dirty 照片(`referencedPhotoIds`);引擎的 `pushPhotos`、`pendingPhotos` liveQuery 與狀態都改用這組。表單還開著時的照片等紀錄存檔後才上傳。`listDirty` / `countDirty` 保留給其他呼叫者。
+  - Worker:`sweepPhotos` 每個家庭先把「已標記但又被 live 列引用」的照片清回 `deleted_at = NULL`(`revived`),再標記;只刪標記滿七天的列(`SWEEP_DELETE_AFTER_MS`);回傳 `{ marked, revived, deleted }`。records 分支加 `je.value IS NOT NULL`(併入 Task 3 的 JSON null minor)。
+  - 測試:`sweep.test.ts` 改成兩輪生命週期(第一輪只標記、八天後才刪),新增復活、JSON null、跨家庭隔離;`photos.test.ts` 新增「已標記的照片重傳要過配額檢查」;`photoRepo.test.ts` 與 `engine.test.ts` 新增「沒被引用就不上傳也不計數」,既有引擎照片測試改成先讓紀錄引用照片。
+- **I1 下載失敗後仍掛著的佔位不會恢復。** `photoDownloader.reset()` 清掉 retry 表時,把忘掉的 id 全部重新 `ensure`;成功過的 id 不重抓。`photoDownloader.test.ts` 新增對應測試。
+- **I2 缺照片的備份無法還原。** `unpackBackup` 把「紀錄引用、但備份檔沒列出的照片」從錯誤改成一行 `warnings`;備份頁在檔案摘要下以灰字顯示,還原鈕照常可按。`backupRepo.exportAll` 多回 `missingPhotos`,匯出成功提示會附上「但有 N 張照片尚未下載,沒有包含在備份裡」。列出但缺檔的照片仍是錯誤。
+- **M1 配額滿沒有退避。** `quota_exceeded` 也設 `photoRetryAfter`(10 分鐘);引擎測試斷言視窗內第二輪不發 PUT、`photoQuotaExceeded` 維持 true;「成功上傳會清掉旗標」的測試改成把時間推過 10 分鐘。
+- **M3 清空對話框文案。** 改成「清空後資料會由同步重新下載;已上傳的照片會在顯示時重新下載,還沒上傳的照片會遺失。」
+- **Task 4 過期註解。** `worker/sync/routes.ts` 改成「the bump only lands while last_rev = expected, so this batch's revs are expected+1…expected+n」。
+- 文件:spec §4.5、§5.2、§5.3、§5.4、§6、§11;規劃文件 §16.6 與 M3-A 範圍一行。
 
 ### 使用者要做的事
 

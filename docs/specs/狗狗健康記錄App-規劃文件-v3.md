@@ -498,7 +498,7 @@ pet-health-backup-2026-09-17.zip
 - 同步狀態指示(已同步 / 待上傳 N 筆 / 離線 / 同步失敗)、「立即同步」;清空本機資料
 - 頁面:帳號與同步、家庭與成員、加入頁 `/join/:token`、關於與隱私
 - **固定訂閱網址**:`/ics/<家庭訂閱代碼>` 由 Worker 從 D1 即時產生行事曆,訂閱自動更新;代碼可重設(第 7.2 章)
-- 登入為選配:未登入時 App 與 M2 完全相同;`settings` 與 `photos` 不同步
+- 登入為選配:未登入時 App 與 M2 完全相同;`settings` 不同步(照片同步於 M3-B)
 
 驗收:兩支手機(或一支手機加一個桌面瀏覽器)登入同一家庭,互相看得到對方的紀錄與待辦打勾;飛航模式下記錄 5 筆,恢復連線後 30 秒內出現在另一端;用邀請連結讓另一個 Google 帳號建立自己的家庭,兩個家庭互不可見(S5)。另加三項:iPhone 既有資料在建立家庭後整批上傳;固定訂閱網址改排程後行事曆重抓即更新,不需重訂;刪除家庭後兩端清空本機,再建新家庭可從零開始。
 
@@ -804,7 +804,7 @@ Google 登入成功
 - 伺服器對每列:若伺服器上沒有,或請求的 `updatedAt` 較新 → 寫入並指派新 `rev`(家庭內遞增計數,存在 households 表的 `last_rev` 欄位,以單一 D1 batch 交易更新);`updatedAt` 相同 → 視為已同步,回既有 `rev`(算進 accepted),不寫;若伺服器較新 → 回傳伺服器版本,客戶端以之覆蓋本機。這就是 last-writer-wins,以 `updatedAt` 判定。
 - `records` 若帶 `occurrenceKey`:先查 `sync_unique`;已有不同 id 的列 → 回傳「已存在,請改用此 id」,客戶端刪除本機那筆、指向既有筆。這保證兩人同時打勾同一待辦只留一筆。
 - 回應:`{ accepted: [{table,id,rev}], replaced: SyncRow[], deduped: [{table, localId, serverId}] }`。客戶端把 accepted 的列 `dirty = 0`、填 `rev`(只在該列 `updatedAt` 仍等於送出時的值才清,飛行中又改過的列下次再推)。
-- 已知且接受的限制:同一家庭兩個 push 同時進來時,「先讀現有列再 batch 寫入」之間有競態,可能讓同一 `occurrenceKey` 在伺服器留下兩筆;客戶端 `applyPulled` 遇到本機另一筆持有相同 `occurrenceKey` 時會刪掉本機那筆,所以畫面上仍只有一筆。
+- 同一家庭兩個 push 同時進來的競態(M3-A 的已知限制)已在 M3-B 以 `push_nonce` 樂觀鎖修掉:較晚 commit 的批次整批 no-op 後重讀重跑。
 
 **pull:`GET /api/sync/pull?since=<rev>&limit=500`**
 
@@ -815,9 +815,9 @@ Google 登入成功
 **照片(M3-B)**
 
 - 照片列不走 `sync_rows`;`records.photoIds` / `pets.photoId` 隨文字列同步就是引用關係。blob 走 `PUT /api/photos/:id`(body 為 JPEG,伺服器上限 400 KB,客戶端壓到 300 KB;寬高與 createdAt 走 `x-photo-*` header)與 `GET /api/photos/:id`。
-- 上傳:本機 `photos.dirty = 1`(Dexie v6),同步引擎在 push 文字列之前逐張上傳;配額滿(413)停止照片上傳但文字照常;KV 每日上限(503)退避 10 分鐘。
+- 上傳:本機 `photos.dirty = 1`(Dexie v6),同步引擎在 push 文字列之前逐張上傳,只傳被寵物或 live 紀錄引用的照片(表單還開著時的照片等紀錄存檔後才傳);配額滿(413)停止照片上傳但文字照常;配額滿與 KV 每日上限(503)都退避 10 分鐘。
 - 下載:縮圖或頭像出現在畫面而本機沒有 blob 時才下載(`src/sync/photoDownloader.ts`,併發 4、失敗 60 秒內不重試),下載後存進本機 `photos` 表當快取;不預先下載、只有一種尺寸。
-- 清理:每日 Cron(`worker/photos/sweep.ts`)把上傳超過 24 小時且沒有任何 live 列引用的照片標 `deleted_at`,再刪 KV 與列(每天最多 200 張);刪除家庭時全部標記。
+- 清理:每日 Cron(`worker/photos/sweep.ts`)把上傳超過 24 小時且沒有任何 live 列引用的照片標 `deleted_at`;標記滿七天才刪 KV 與列(每天最多 200 張)。標記後才 push 上來、引用這張照片的紀錄會讓它復活(`deleted_at` 清回 NULL)。刪除家庭時全部標記,七天後清掉。
 
 **首次上傳與加入家庭**
 
