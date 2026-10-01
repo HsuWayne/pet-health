@@ -42,7 +42,7 @@
 | 題目 | 決定 |
 |---|---|
 | 這一期包多大 | 五項全做:Passkey、登出所有裝置、刪除帳號、速率限制、建家庭政策 |
-| 建家庭政策 | 邀請 + 管理者名單:`POST /api/households` 只允許 Email 在 `ADMIN_EMAILS` 內的人;其他人走「建立新家庭」邀請 |
+| 建家庭政策 | 邀請 + 管理者名單:`POST /api/households` 只允許 Email 在 `ADMIN_EMAILS` 內的人;其他人走「建立新家庭」邀請。`ADMIN_EMAILS` 設成 `*` 代表任何登入者都能建(日後上架開放時只改設定) |
 | 刪除帳號、最後一名成員 | 一併刪除家庭與照片;對話框明講並要求輸入「刪除」;本機資料保留 |
 | Passkey 管理 | 清單 + 單筆刪除;名稱由 User-Agent 自動推出,不可改 |
 | WebAuthn 驗證 | `@simplewebauthn/server` 與 `@simplewebauthn/browser` 14.x,不加 `nodejs_compat`;退路是自寫 WebCrypto ES256 驗證(關卡 G2) |
@@ -105,7 +105,7 @@ canCreateHousehold?: boolean; // absent only in an account cache written before 
 "ratelimits": [{ "name": "AUTH_LIMITER", "namespace_id": "1001", "simple": { "limit": 20, "period": 60 } }]
 ```
 
-- `ADMIN_EMAILS` 是逗號分隔的 Email,以 `wrangler secret put ADMIN_EMAILS` 設定(Email 不進 git);本機放 `.dev.vars`,`.dev.vars.example` 加一行範本。比對時去空白、轉小寫;未設定視為空名單。
+- `ADMIN_EMAILS` 是逗號分隔的 Email,以 `wrangler secret put ADMIN_EMAILS` 設定(Email 不進 git);本機放 `.dev.vars`,`.dev.vars.example` 加一行範本。比對時去空白、轉小寫;未設定視為空名單。整個值(去空白後)等於 `*` 時代表不限制:任何登入者都可直接建家庭;`*` 只在單獨出現時有效,與 Email 混寫時當成一般項目(不會比對成功)。
 - RP ID = `new URL(APP_ORIGIN).hostname`(正式環境是完整 hostname `pet-health.pet-health.workers.dev`);`expectedOrigin` = `APP_ORIGIN`;`rpName` = `寵物健康記錄`。本機 `http://localhost:5173` 是安全環境,WebAuthn 可用。
 
 ## 4. Worker API
@@ -178,7 +178,7 @@ NOT EXISTS (SELECT 1 FROM users WHERE household_id = ? AND id <> ?)
 
 ### 4.6 建家庭政策
 
-- `canCreateHousehold(env, email)`:Email(去空白、轉小寫)在 `ADMIN_EMAILS` 內。
+- `canCreateHousehold(env, email)`:Email(去空白、轉小寫)在 `ADMIN_EMAILS` 內,或 `ADMIN_EMAILS` 為 `*`。
 - `POST /api/households`:不符合 → 403 `invite_required`(在 `already_in_household` 檢查之後)。
 - `loadAccount` 多一個參數帶入結果,`user.canCreateHousehold` 一律回傳。
 - `POST /api/invites/:token/accept` 不變:發邀請本來就要求發的人在家庭裡(`inviteManageRoutes` 的 `requireHousehold`)。
@@ -289,6 +289,7 @@ Passkey 的註冊、清單、刪除不是帳號狀態,由 `PasskeyCard` 直接�
 | 管理者名單內的人刪除家庭後 | 仍可自己重建 |
 | 非管理者刪除家庭後 | 回到 `noHousehold`,要等別人的邀請;刪除家庭的對話框不另加警語(本期只有使用者一人是最後一名成員) |
 | `ADMIN_EMAILS` 未設定 | 沒有人能直接建家庭;部署前由使用者設定(第 10 章) |
+| `ADMIN_EMAILS` 為 `*` | 任何登入者都能直接建家庭;用於日後開放,本期正式環境不這樣設 |
 | 沒有 `CF-Connecting-IP` | 用固定 key `unknown`(測試與本機) |
 | 換自訂網域 | RP ID 改變,所有 Passkey 失效,需重新註冊;Google 登入不受影響(接受的限制) |
 
@@ -301,7 +302,7 @@ Passkey 的註冊、清單、刪除不是帳號狀態,由 `PasskeyCard` 直接�
 - `passkey.test.ts`:註冊成功;challenge 重放被拒;過期 challenge;別人 session 的 challenge;origin 不符;RP ID 不符;登入成功並更新 `counter` 與 `last_used_at`、拿到可用的 session;未知 credential;第 11 把被拒;刪除別人的 Passkey 回 404;未登入打 `/api/passkeys/*` 回 401。
 - `rate-limit.test.ts`:第 21 次回 429;`/api/auth/google/start` 超限重導向 `?login=rate`;沒有 header 時用 fallback key;`/api/sync/*`、`/api/me` 不受限。
 - `account.test.ts`:logout-all 讓同一使用者的兩個 session 都失效、別人的不受影響;刪除帳號(無家庭 / 有其他成員 / 最後一名成員)三種情況的表內容;Passkey、session、邀請、`users` 列都不見;重新登入得到新使用者;另一個家庭的資料完全不變。
-- `households.test.ts` 增補:非管理者 403 `invite_required`;管理者 201;經「建立新家庭」邀請仍可建;`/api/me` 的 `canCreateHousehold`;`ADMIN_EMAILS` 的大小寫與空白;`DELETE /api/households` 既有案例照過。
+- `households.test.ts` 增補:非管理者 403 `invite_required`;管理者 201;經「建立新家庭」邀請仍可建;`/api/me` 的 `canCreateHousehold`;`ADMIN_EMAILS` 的大小寫與空白;`ADMIN_EMAILS` 為 `*` 時任何登入者 201 且 `canCreateHousehold` 為 true,`*` 與 Email 混寫時名單外的人仍是 403;`DELETE /api/households` 既有案例照過。
 - `sweep.test.ts` 增補:過期 challenge 被清、未過期的保留。
 
 ### 7.2 客戶端(vitest)
