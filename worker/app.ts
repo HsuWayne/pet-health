@@ -1,6 +1,7 @@
 import { Hono } from "hono";
 import { decodeBase64Url } from "../src/domain/ics/base64url";
 import { googleCallback, googleStart } from "./auth/google";
+import { authRateLimit } from "./auth/rateLimit";
 import { clearSessionCookie, deleteSession, loadAccount, requireSession } from "./auth/session";
 import type { AppEnv } from "./env";
 import { invitePublicRoutes } from "./households/invites";
@@ -16,6 +17,8 @@ export function createApp(): App {
   const app = new Hono<AppEnv>();
 
   app.get("/api/health", (c) => c.json({ ok: true }));
+  app.use("/api/auth/*", authRateLimit);
+  app.use("/api/invites/*", authRateLimit);
   app.get("/api/me", requireSession, async (c) => c.json(await loadAccount(c.env.DB, c.get("user"))));
   app.route("/api/households", householdRoutes);
   app.route("/api/invites", invitePublicRoutes);
