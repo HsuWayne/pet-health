@@ -15,6 +15,15 @@ describe("app skeleton", () => {
     expect(await res.json()).toEqual({ ok: true });
     const row = await t.db.prepare("SELECT count(*) AS n FROM users").first<{ n: number }>();
     expect(row?.n).toBe(0);
+    const passkeys = await t.db.prepare("SELECT count(*) AS n FROM passkeys").first<{ n: number }>();
+    expect(passkeys?.n).toBe(0);
+    const challenges = await t.db.prepare("SELECT count(*) AS n FROM webauthn_challenges").first<{ n: number }>();
+    expect(challenges?.n).toBe(0);
+  });
+
+  it("provides the rate limit binding and an open household policy by default", async () => {
+    expect(await t.env.AUTH_LIMITER.limit({ key: "harness" })).toEqual({ success: true });
+    expect(t.env.ADMIN_EMAILS).toBe("*");
   });
 
   it("applies every migration in order", async () => {

@@ -2,6 +2,8 @@ export interface AccountUser {
   id: string;
   email: string;
   displayName: string;
+  /** Absent only in an account cache written before M3-C. */
+  canCreateHousehold?: boolean;
 }
 
 export interface AccountHousehold {
@@ -98,3 +100,13 @@ export const PULL_LIMIT = 500;
 export const PHOTO_MAX_BYTES = 400 * 1024;
 /** Per-household photo quota. KV's free tier is 1 GB per account; raise this back to 1 GB once photos move to R2. */
 export const PHOTO_QUOTA_BYTES = 300 * 1024 * 1024;
+
+/** Passkeys one user may register. */
+export const PASSKEY_MAX = 10;
+
+export interface PasskeyInfo {
+  id: string;
+  label: string;
+  createdAt: string;
+  lastUsedAt?: string;
+}

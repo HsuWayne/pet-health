@@ -15,8 +15,8 @@ export interface TestEnv {
   dispose(): Promise<void>;
 }
 
-/** A real D1 (workerd SQLite) and KV per test file; every migration is split on ';' and applied in file-name order. */
-export async function createTestEnv(): Promise<TestEnv> {
+/** A real D1 (workerd SQLite), KV and rate limiter per test file; every migration is split on ';' and applied in file-name order. */
+export async function createTestEnv(opts: { authLimit?: number } = {}): Promise<TestEnv> {
   // Miniflare 5 takes a new config shape; the v4-style options go through its converter.
   const mf = new Miniflare(
     convertV4MiniflareOptions({
@@ -24,6 +24,8 @@ export async function createTestEnv(): Promise<TestEnv> {
       script: "export default { fetch() { return new Response(null, { status: 404 }); } }",
       d1Databases: { DB: "pet-health-test" },
       kvNamespaces: { PHOTOS: "photos-test" },
+      // High by default so one file's many auth requests never trip it; the rate limit test lowers it.
+      ratelimits: { AUTH_LIMITER: { namespace_id: "1001", simple: { limit: opts.authLimit ?? 1000, period: 60 } } },
     }),
   );
   const db = (await mf.getD1Database("DB")) as unknown as D1Database;
@@ -37,13 +39,16 @@ export async function createTestEnv(): Promise<TestEnv> {
     .join("\n");
   const statements = sql.split(";").map((s) => s.trim()).filter(Boolean);
   await db.batch(statements.map((s) => db.prepare(s)));
+  const bindings = (await mf.getBindings()) as unknown as { AUTH_LIMITER: RateLimit };
   const env: Env = {
     DB: db,
     PHOTOS: (await mf.getKVNamespace("PHOTOS")) as unknown as KVNamespace,
+    AUTH_LIMITER: bindings.AUTH_LIMITER,
     ASSETS: { fetch: async () => new Response("asset", { status: 200 }) },
     APP_ORIGIN: "http://localhost:5173",
     GOOGLE_CLIENT_ID: "test-client-id",
     GOOGLE_CLIENT_SECRET: "test-secret",
+    ADMIN_EMAILS: "*",
   };
   return { env, db, app: createApp(), dispose: () => mf.dispose() };
 }
@@ -65,4 +70,12 @@ export async function seedUser(db: D1Database, u: { id: string; sub?: string; em
 
 export async function signedInHeaders(db: D1Database, userId: string): Promise<{ Cookie: string }> {
   return { Cookie: `session=${await createSession(db, userId)}` };
+}
+
+/** Reads one cookie's value out of a Set-Cookie header. */
+export function cookieFrom(res: Response, name: string): string {
+  const header = res.headers.get("set-cookie") ?? "";
+  const m = new RegExp(`(?:^|,\\s*)${name}=([^;]+)`).exec(header);
+  if (!m) throw new Error(`no ${name} cookie in: ${header}`);
+  return m[1];
 }

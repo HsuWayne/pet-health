@@ -24,6 +24,13 @@
       "id": "93f7e6602a744d53918a6c0d52c19248"
     }
   ],
+  "ratelimits": [
+    {
+      "name": "AUTH_LIMITER",
+      "namespace_id": "1001",
+      "simple": { "limit": 20, "period": 60 }
+    }
+  ],
   "triggers": {
     "crons": ["17 19 * * *"]
   },
