@@ -21,7 +21,7 @@
   "kv_namespaces": [
     {
       "binding": "PHOTOS",
-      "id": "replace-with-wrangler-kv-namespace-create-output"
+      "id": "93f7e6602a744d53918a6c0d52c19248"
     }
   ],
   "triggers": {
