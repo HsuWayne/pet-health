@@ -222,7 +222,7 @@ export const authRateLimit: MiddlewareHandler<AppEnv> = async (c, next) => {
 |---|---|
 | `signInWithPasskey()` | `POST /api/auth/passkey/options` → `getPasskey` → 取消則回 `false`;否則 `POST /api/auth/passkey/verify`,把回來的 `AccountInfo` 寫進帳號快取並 `set(fromInfo(info))`,回 `true`。同步引擎經既有訂閱啟動 |
 | `signOutAll()` | 與 `signOut()` 相同,端點換成 `/api/auth/logout-all`(共用一個內部函式,沿用 `signingOut` 旗標) |
-| `deleteAccount()` | `api.delete("/api/me")`(同樣包在 `signingOut` 內)→ 清帳號快取 → `signedOut`。本機資料與 `syncHouseholdId` 不動 |
+| `deleteAccount()` | `api.delete("/api/me")`(包在 `signingOut` 內,過程中其他請求的 401 不跳「登入已過期」)→ 清帳號快取 → `signedOut`。與登出不同,刪除請求本身拿到 401 不算成功:照丟給對話框,提示「登入已過期,請重新登入後再刪除」。本機資料與 `syncHouseholdId` 不動 |
 
 Passkey 的註冊、清單、刪除不是帳號狀態,由 `PasskeyCard` 直接經 `api` 與 `platform/passkey` 呼叫。
 
@@ -321,7 +321,7 @@ Passkey 的註冊、清單、刪除不是帳號狀態,由 `PasskeyCard` 直接�
 
 ## 8. 實測關卡
 
-伺服器的 Passkey 與速率限制(含測試)完成後,前端先放最陽春的註冊與登入按鈕,部署到正式環境實測。這些是正式程式碼,不是用完即丟的 spike。回退目標:版本 `9f312701`(migration 0004 只新增表,回退不需要動 D1)。
+伺服器的 Passkey 與速率限制(含測試)以及前端的 `PasskeyCard` 與登入鈕完成後,部署到正式環境實測。這些是正式程式碼,不是用完即丟的 spike。回退目標:版本 `9f312701`(migration 0004 只新增表,回退不需要動 D1)。
 
 | # | 實測 | 做法 | 通過 | 不通過 |
 |---|---|---|---|---|
@@ -339,11 +339,11 @@ G1 或 G2 不通過屬於本 spec 的假設不成立:停下來,把退路補進�
 2. `authRateLimit` middleware 與掛載。
 3. Passkey 註冊與管理路由(含 `softAuthenticator` helper)。
 4. Passkey 登入路由;Cron 清 challenge。
-5. `platform/passkey.ts`、`accountStore.signInWithPasskey`、最陽春的註冊與登入按鈕。
+5. `platform/passkey.ts`、`accountStore.signInWithPasskey`、`PasskeyCard`(清單、註冊、刪除)與帳號頁的 Passkey 登入鈕。
 6. **實測關卡 G1 至 G5**(部署;使用者操作)。
 7. `householdTeardown`、logout-all、`DELETE /api/me`。
 8. 建家庭政策與 `canCreateHousehold`。
-9. 完整 UI:`PasskeyCard`、`DeleteAccountDialog`、登出所有裝置、帳號頁各狀態、隱私頁文案;e2e。
+9. 其餘 UI:`DeleteAccountDialog`、登出所有裝置、建家庭政策的帳號頁狀態、隱私頁文案;關卡 G4 / G5 不通過時的調整;e2e。
 10. 文件同步(第 11 章);部署與驗收。
 
 ## 10. 使用者要做的事(集中列出)
