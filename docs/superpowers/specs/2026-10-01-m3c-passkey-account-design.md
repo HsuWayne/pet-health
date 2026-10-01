@@ -123,7 +123,7 @@ worker/
     model.ts        # existing; adds householdTeardown (shared delete-household statements)
     routes.ts       # existing; POST / gains the policy check, DELETE / uses householdTeardown
   migrations/0004_passkeys.sql
-  photos/sweep.ts   # existing; the same cron run also clears expired challenges
+  index.ts          # existing; the daily cron also calls sweepChallenges (exported by auth/passkey.ts)
 ```
 
 `worker/app.ts` 只加掛載;公開端點清單多 `/api/auth/passkey/*`。
@@ -133,7 +133,7 @@ worker/
 - `CHALLENGE_TTL_MS = 5 * 60 * 1000`;cookie 名稱 `wa_challenge`,`HttpOnly`、`SameSite=Lax`、`secure` 規則同 session cookie、`path=/api`、`maxAge` 300。
 - 產生:`INSERT INTO webauthn_challenges`,id 用 `randomToken()`,把 id 寫進 cookie。
 - 取用(verify 時):以 cookie 的 id 執行 `DELETE ... WHERE id = ? RETURNING challenge, user_id, expires_at`,**先刪再驗**;沒有列、已過期、或 `user_id` 與預期不符(註冊要等於 session 使用者,登入要是 NULL)一律失敗。無論成敗都清 cookie。
-- 每日 Cron:`DELETE FROM webauthn_challenges WHERE expires_at < ?`。
+- 每日 Cron:`sweepChallenges(db, now)`(`worker/auth/passkey.ts` 匯出,`worker/index.ts` 的 `scheduled` 與 `sweepPhotos` 一起呼叫)執行 `DELETE FROM webauthn_challenges WHERE expires_at < ?`。
 
 ### 4.3 Passkey 註冊與管理(`/api/passkeys`,全部 `requireSession`)
 
@@ -282,7 +282,7 @@ Passkey 的註冊、清單、刪除不是帳號狀態,由 `PasskeyCard` 直接�
 | 裝置上沒有這個網站的 Passkey 就按登入 | 系統面板由使用者取消 → `getPasskey` 回 `null` → 不提示 |
 | 同一個 challenge 用兩次 | 第二次查不到列 → 400 `passkey_failed` |
 | 註冊中途換了登入帳號 | challenge 的 `user_id` 與 session 不符 → 400 `passkey_failed` |
-| 同一台重複註冊 | `excludeCredentials` 讓瀏覽器擋下;iOS 17.4 起有已知問題可能擋不住(WebKit bug 270553),此時多一列,使用者可自行刪除 |
+| 同一台重複註冊 | `excludeCredentials` 讓瀏覽器擋下;iOS 17.4 起有已知問題可能擋不住(WebKit bug 270553),此時多一列,使用者可自行刪除。瀏覽器擋下時(`InvalidStateError`)toast「這台裝置已經註冊過了」 |
 | 伺服器已刪除的 Passkey 仍留在裝置上 | 登入時查不到 credential → 400 → toast 引導改用 Google |
 | 刪除帳號後,另一台裝置還有舊 session | session 列已刪 → 401 → 既有的過期流程 |
 | 刪除帳號當下有 push 在進行 | 家庭被刪時 `households` 列不存在,push 的 nonce guard 不成立,不會寫入孤兒列(既有機制) |
@@ -297,13 +297,13 @@ Passkey 的註冊、清單、刪除不是帳號狀態,由 `PasskeyCard` 直接�
 
 ### 7.1 Worker(Miniflare-as-library,`worker/test/`)
 
-- `harness.ts` 加 `ratelimits: { AUTH_LIMITER: { namespace_id: "1001", simple: { limit: 20, period: 60 } } }` 與 `ADMIN_EMAILS` 綁定。
-- `softAuthenticator.ts`(測試 helper):用 WebCrypto 產 ES256 金鑰,組出 `fmt: "none"` 的註冊回應與登入回應(含一個只夠用的最小 CBOR 編碼)。真正的 SimpleWebAuthn 驗證路徑因此在 Miniflare 裡跑,也在本機先回答「完整驗證能否在 Workers 執行環境執行」。
+- `harness.ts` 加 `ratelimits` 綁定 `AUTH_LIMITER`(預設上限調高到 1000,避免同一測試檔的多次登入請求互相影響;速率限制測試以 `createTestEnv({ authLimit: 3 })` 壓低上限,正式的 20 只存在於 `wrangler.jsonc`)與 `ADMIN_EMAILS`(預設 `*`,政策測試逐案覆寫)。
+- `softAuthenticator.ts`(測試 helper):用 WebCrypto 產 ES256 金鑰,組出 `fmt: "none"` 的註冊回應與登入回應(含一個只夠用的最小 CBOR 編碼)。真正的 SimpleWebAuthn 驗證路徑因此在測試裡執行(已於 2026-10-01 以 14.0.3 實跑確認)。Worker 測試在 Node 執行,Miniflare 只提供 D1、KV 與速率限制綁定,所以這不能證明套件在 Workers 執行環境可用;那由關卡 G2 回答。
 - `passkey.test.ts`:註冊成功;challenge 重放被拒;過期 challenge;別人 session 的 challenge;origin 不符;RP ID 不符;登入成功並更新 `counter` 與 `last_used_at`、拿到可用的 session;未知 credential;第 11 把被拒;刪除別人的 Passkey 回 404;未登入打 `/api/passkeys/*` 回 401。
 - `rate-limit.test.ts`:第 21 次回 429;`/api/auth/google/start` 超限重導向 `?login=rate`;沒有 header 時用 fallback key;`/api/sync/*`、`/api/me` 不受限。
 - `account.test.ts`:logout-all 讓同一使用者的兩個 session 都失效、別人的不受影響;刪除帳號(無家庭 / 有其他成員 / 最後一名成員)三種情況的表內容;Passkey、session、邀請、`users` 列都不見;重新登入得到新使用者;另一個家庭的資料完全不變。
 - `households.test.ts` 增補:非管理者 403 `invite_required`;管理者 201;經「建立新家庭」邀請仍可建;`/api/me` 的 `canCreateHousehold`;`ADMIN_EMAILS` 的大小寫與空白;`ADMIN_EMAILS` 為 `*` 時任何登入者 201 且 `canCreateHousehold` 為 true,`*` 與 Email 混寫時名單外的人仍是 403;`DELETE /api/households` 既有案例照過。
-- `sweep.test.ts` 增補:過期 challenge 被清、未過期的保留。
+- `passkey-login.test.ts` 含 `sweepChallenges`:過期 challenge 被清、未過期的保留。
 
 ### 7.2 客戶端(vitest)
 
