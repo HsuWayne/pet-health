@@ -1,20 +1,22 @@
-import { LogIn, LogOut, Trash2, Users } from "lucide-react";
+import { KeyRound, LogIn, LogOut, Trash2, Users } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router";
 import { toast } from "sonner";
 import { TopBar } from "@/app/TopBar";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { HouseholdNameForm } from "@/components/account/HouseholdNameForm";
+import { PasskeyCard } from "@/components/account/PasskeyCard";
 import { SyncStatusCard } from "@/components/account/SyncStatusCard";
 import { WipeLocalDialog } from "@/components/account/WipeLocalDialog";
 import { Field } from "@/components/form/Field";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { api } from "@/data/api";
+import { api, ApiError } from "@/data/api";
 import { syncRepo } from "@/data/repos/syncRepo";
 import type { AccountHousehold } from "@/domain/sync/types";
 import { extractInviteToken } from "@/domain/sync/invite";
 import { useAccount } from "@/hooks/useAccount";
+import { passkeySupported } from "@/platform/passkey";
 import { accountStore } from "@/sync/account";
 
 const RETURN_PATH = "/more/account";
@@ -64,6 +66,15 @@ export default function AccountPage() {
     }
   }
 
+  async function passkeySignIn() {
+    try {
+      await accountStore.signInWithPasskey();
+    } catch (err) {
+      console.error(err);
+      toast.error(err instanceof ApiError && err.status === 429 ? "嘗試次數太多,請一分鐘後再試" : "Face ID 登入失敗,請改用 Google 登入");
+    }
+  }
+
   const wipeButton = (
     <Button variant="outline" className="h-11 w-full rounded-pill text-destructive" onClick={() => setWipeOpen(true)}>
       <Trash2 size={16} aria-hidden="true" />
@@ -77,6 +88,9 @@ export default function AccountPage() {
       <main className="space-y-4 px-4">
         {params.get("login") === "error" && (
           <p role="alert" className="rounded-control bg-destructive/10 p-3 text-sm text-destructive">登入失敗,請再試一次。</p>
+        )}
+        {params.get("login") === "rate" && (
+          <p role="alert" className="rounded-control bg-destructive/10 p-3 text-sm text-destructive">嘗試次數太多,請一分鐘後再試。</p>
         )}
 
         {account.status === "unknown" && <p className="px-1 text-sm text-muted-foreground">讀取中…</p>}
@@ -94,6 +108,12 @@ export default function AccountPage() {
                 <LogIn size={18} aria-hidden="true" />
                 用 Google 登入
               </Button>
+              {passkeySupported() && (
+                <Button variant="outline" className="h-12 w-full rounded-pill text-base" onClick={passkeySignIn}>
+                  <KeyRound size={18} aria-hidden="true" />
+                  用 Face ID / Passkey 登入
+                </Button>
+              )}
               <Link to="/more/privacy" className="block text-center text-sm text-primary-strong underline">關於與隱私</Link>
             </Card>
             <Card>{wipeButton}</Card>
@@ -117,6 +137,7 @@ export default function AccountPage() {
                 前往加入
               </Button>
             </Card>
+            <PasskeyCard />
             <Card>
               <Button variant="ghost" className="h-11 w-full rounded-pill" onClick={() => setSignOutOpen(true)}>
                 <LogOut size={16} aria-hidden="true" />
@@ -134,6 +155,7 @@ export default function AccountPage() {
               <Link to="/more/household" className="block text-sm text-primary-strong underline">家庭與成員</Link>
             </Card>
             <SyncStatusCard />
+            <PasskeyCard />
             <Card>
               <Button variant="ghost" className="h-11 w-full rounded-pill" onClick={() => setSignOutOpen(true)}>
                 <LogOut size={16} aria-hidden="true" />

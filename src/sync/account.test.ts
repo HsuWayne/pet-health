@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { ApiError, NetworkError } from "@/data/api";
 import { db } from "@/data/db";
 import { SETTING_KEYS, settingsRepo } from "@/data/repos/settingsRepo";
 import type { AccountInfo } from "@/domain/sync/types";
@@ -9,6 +10,9 @@ import { toast } from "sonner";
 
 vi.mock("@/platform/navigate", () => ({ assignLocation: vi.fn() }));
 import { assignLocation } from "@/platform/navigate";
+
+vi.mock("@/platform/passkey", () => ({ getPasskey: vi.fn() }));
+import { getPasskey } from "@/platform/passkey";
 
 const info: AccountInfo = { user: { id: "u1", email: "a@x", displayName: "Amy" }, household: null };
 const ready: AccountInfo = { ...info, household: { id: "h1", name: "家", joinedAt: "2026-09-24T00:00:00.000Z", icsToken: "tok" } };
@@ -131,5 +135,63 @@ describe("accountStore", () => {
   it("signIn navigates to the start route with the return path", () => {
     accountStore.signIn("/join/abc");
     expect(assignLocation).toHaveBeenCalledWith("/api/auth/google/start?return=%2Fjoin%2Fabc");
+  });
+
+  describe("signInWithPasskey", () => {
+    const assertion = { id: "cred", response: {} };
+    /** Answers the two passkey routes; everything else is a 404. */
+    function passkeyApi(verify: () => Response, options: () => Response = () => json({ challenge: "c" })) {
+      const mock = vi.fn(async (url: string, _init?: RequestInit) => (url === "/api/auth/passkey/options" ? options() : url === "/api/auth/passkey/verify" ? verify() : json({ error: "not_found" }, 404)));
+      vi.stubGlobal("fetch", mock);
+      return mock;
+    }
+
+    beforeEach(() => {
+      vi.mocked(getPasskey).mockReset();
+    });
+
+    it("signs in, caches the account and notifies subscribers", async () => {
+      vi.mocked(getPasskey).mockResolvedValue(assertion as never);
+      const fetchMock = passkeyApi(() => json(ready));
+      const cb = vi.fn();
+      const off = accountStore.subscribe(cb);
+      expect(await accountStore.signInWithPasskey()).toBe(true);
+      expect(accountStore.get()).toEqual({ status: "ready", user: ready.user, household: ready.household });
+      expect(await settingsRepo.get(SETTING_KEYS.account, null)).toEqual(ready);
+      expect(cb).toHaveBeenCalledTimes(1);
+      expect(getPasskey).toHaveBeenCalledWith({ challenge: "c" });
+      const verifyCall = fetchMock.mock.calls.find(([url]) => url === "/api/auth/passkey/verify");
+      expect(JSON.parse(verifyCall![1]!.body as string)).toEqual(assertion);
+      off();
+    });
+
+    it("returns false and changes nothing when the prompt is cancelled", async () => {
+      vi.mocked(getPasskey).mockResolvedValue(null);
+      const fetchMock = passkeyApi(() => json(ready));
+      expect(await accountStore.signInWithPasskey()).toBe(false);
+      expect(accountStore.get().status).toBe("unknown");
+      expect(fetchMock.mock.calls.some(([url]) => url === "/api/auth/passkey/verify")).toBe(false);
+    });
+
+    it("throws the API error when the server rejects the passkey", async () => {
+      vi.mocked(getPasskey).mockResolvedValue(assertion as never);
+      passkeyApi(() => json({ error: "passkey_failed" }, 400));
+      await expect(accountStore.signInWithPasskey()).rejects.toMatchObject({ status: 400, code: "passkey_failed" });
+      expect(accountStore.get().status).toBe("unknown");
+      expect(await settingsRepo.get(SETTING_KEYS.account, null)).toBeNull();
+    });
+
+    it("throws a 429 from the options step without prompting", async () => {
+      passkeyApi(() => json(ready), () => json({ error: "rate_limited" }, 429));
+      const err = await accountStore.signInWithPasskey().catch((e: unknown) => e);
+      expect(err).toBeInstanceOf(ApiError);
+      expect((err as ApiError).status).toBe(429);
+      expect(getPasskey).not.toHaveBeenCalled();
+    });
+
+    it("throws NetworkError when offline", async () => {
+      vi.stubGlobal("fetch", vi.fn(async () => { throw new TypeError("offline"); }));
+      await expect(accountStore.signInWithPasskey()).rejects.toBeInstanceOf(NetworkError);
+    });
   });
 });

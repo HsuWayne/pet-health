@@ -3,6 +3,7 @@ import { api, ApiError, NetworkError, setUnauthorizedHandler } from "@/data/api"
 import { SETTING_KEYS, settingsRepo } from "@/data/repos/settingsRepo";
 import type { AccountHousehold, AccountInfo, AccountUser } from "@/domain/sync/types";
 import { assignLocation } from "@/platform/navigate";
+import { getPasskey, type PasskeyRequestOptions } from "@/platform/passkey";
 
 export type AccountState =
   | { status: "unknown" }
@@ -66,6 +67,17 @@ export const accountStore = {
   /** Full-page navigation: Google's consent screen must not open inside a fetch. */
   signIn(returnPath: string): void {
     assignLocation(`/api/auth/google/start?return=${encodeURIComponent(returnPath)}`);
+  },
+
+  /** False when the user cancels the system prompt; a rejected passkey or a network failure throws. */
+  async signInWithPasskey(): Promise<boolean> {
+    const options = await api.post<PasskeyRequestOptions>("/api/auth/passkey/options");
+    const response = await getPasskey(options);
+    if (!response) return false;
+    const info = await api.post<AccountInfo>("/api/auth/passkey/verify", response);
+    await settingsRepo.set(SETTING_KEYS.account, info);
+    set(fromInfo(info));
+    return true;
   },
 
   async signOut(): Promise<void> {
