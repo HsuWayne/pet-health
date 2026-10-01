@@ -1,7 +1,7 @@
 import { Hono } from "hono";
 import { decodeBase64Url } from "../src/domain/ics/base64url";
 import { googleCallback, googleStart } from "./auth/google";
-import { passkeyRoutes } from "./auth/passkey";
+import { passkeyAuthRoutes, passkeyRoutes } from "./auth/passkey";
 import { authRateLimit } from "./auth/rateLimit";
 import { clearSessionCookie, deleteSession, loadAccount, requireSession } from "./auth/session";
 import type { AppEnv } from "./env";
@@ -28,6 +28,7 @@ export function createApp(): App {
   app.route("/api/passkeys", passkeyRoutes);
   app.get("/api/auth/google/start", googleStart);
   app.get("/api/auth/google/callback", googleCallback);
+  app.route("/api/auth/passkey", passkeyAuthRoutes);
   app.post("/api/auth/logout", requireSession, async (c) => {
     await deleteSession(c.env.DB, c.get("user").sessionId);
     clearSessionCookie(c);

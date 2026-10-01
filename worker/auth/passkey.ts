@@ -1,4 +1,12 @@
-import { generateRegistrationOptions, verifyRegistrationResponse, type AuthenticatorTransport, type RegistrationResponseJSON } from "@simplewebauthn/server";
+import {
+  generateAuthenticationOptions,
+  generateRegistrationOptions,
+  verifyAuthenticationResponse,
+  verifyRegistrationResponse,
+  type AuthenticationResponseJSON,
+  type AuthenticatorTransport,
+  type RegistrationResponseJSON,
+} from "@simplewebauthn/server";
 import { isoBase64URL } from "@simplewebauthn/server/helpers";
 import { Hono, type Context } from "hono";
 import { deleteCookie, getCookie, setCookie } from "hono/cookie";
@@ -6,7 +14,7 @@ import { deviceLabel } from "../../src/domain/sync/deviceLabel";
 import { PASSKEY_MAX, type PasskeyInfo } from "../../src/domain/sync/types";
 import type { AppEnv } from "../env";
 import { nowIso, randomToken } from "../lib/ids";
-import { requireSession } from "./session";
+import { createSession, loadAccount, requireSession, setSessionCookie } from "./session";
 
 export const CHALLENGE_COOKIE = "wa_challenge";
 export const CHALLENGE_TTL_MS = 5 * 60 * 1000;
@@ -119,3 +127,61 @@ passkeyRoutes.delete("/:id", async (c) => {
   const res = await c.env.DB.prepare("DELETE FROM passkeys WHERE credential_id = ? AND user_id = ?").bind(c.req.param("id"), c.get("user").id).run();
   return res.meta.changes === 0 ? c.json({ error: "not_found" }, 404) : c.body(null, 204);
 });
+
+/** Mounted at /api/auth/passkey: public, behind the auth rate limit. */
+export const passkeyAuthRoutes = new Hono<AppEnv>();
+
+passkeyAuthRoutes.post("/options", async (c) => {
+  // No allow list: the authenticator offers whatever discoverable credential it holds for this RP.
+  const options = await generateAuthenticationOptions({ rpID: rpId(c), allowCredentials: [], userVerification: "preferred" });
+  await saveChallenge(c, options.challenge, null);
+  return c.json(options);
+});
+
+interface PasskeyOwnerRow {
+  credential_id: string;
+  public_key: string;
+  counter: number;
+  transports: string | null;
+  id: string;
+  email: string;
+  display_name: string;
+  household_id: string | null;
+  joined_at: string | null;
+}
+
+passkeyAuthRoutes.post("/verify", async (c) => {
+  const response = (await c.req.json().catch(() => null)) as AuthenticationResponseJSON | null;
+  const expectedChallenge = await takeChallenge(c, null);
+  if (!response || typeof response.id !== "string" || !expectedChallenge) return failed(c);
+  const row = await c.env.DB.prepare(
+    "SELECT p.credential_id, p.public_key, p.counter, p.transports, u.id, u.email, u.display_name, u.household_id, u.joined_at FROM passkeys p JOIN users u ON u.id = p.user_id WHERE p.credential_id = ?",
+  )
+    .bind(response.id)
+    .first<PasskeyOwnerRow>();
+  if (!row) return failed(c);
+  let newCounter: number;
+  try {
+    const result = await verifyAuthenticationResponse({
+      response,
+      expectedChallenge,
+      expectedOrigin: c.env.APP_ORIGIN,
+      expectedRPID: rpId(c),
+      credential: { id: row.credential_id, publicKey: isoBase64URL.toBuffer(row.public_key), counter: row.counter, transports: transportsOf(row.transports) },
+      requireUserVerification: false,
+    });
+    if (!result.verified) return failed(c);
+    newCounter = result.authenticationInfo.newCounter;
+  } catch (err) {
+    return failed(c, err);
+  }
+  await c.env.DB.prepare("UPDATE passkeys SET counter = ?, last_used_at = ? WHERE credential_id = ?").bind(newCounter, nowIso(), row.credential_id).run();
+  const sessionId = await createSession(c.env.DB, row.id);
+  setSessionCookie(c, sessionId);
+  return c.json(await loadAccount(c.env.DB, { id: row.id, email: row.email, displayName: row.display_name, householdId: row.household_id, joinedAt: row.joined_at, sessionId }));
+});
+
+/** Daily cron: challenges nobody came back for. */
+export async function sweepChallenges(db: D1Database, now: Date): Promise<number> {
+  return (await db.prepare("DELETE FROM webauthn_challenges WHERE expires_at < ?").bind(now.toISOString()).run()).meta.changes;
+}
