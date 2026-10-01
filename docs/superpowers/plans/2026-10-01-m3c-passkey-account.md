@@ -2774,6 +2774,12 @@ state:在 `const [signOutOpen, setSignOutOpen] = useState(false);` 之後加上:
 
 `src/pages/more/PrivacyPage.tsx` 的 `SECTIONS`:
 
+「資料存在哪裡」那一項的 `body` 改成(M3-B 之後照片已會上傳,原文「照片目前只在手機上」已不正確):
+
+```ts
+"紀錄先存在你的手機。登入並加入家庭後,文字資料會同步到 Cloudflare(亞太節點)的資料庫,照片也會上傳到 Cloudflare,讓同一個家庭的其他裝置看得到。沒有登入時,資料與照片都只在這台手機上。"
+```
+
 「誰看得到」那一項的 `body` 改成:
 
 ```ts

@@ -273,7 +273,7 @@ Passkey 的註冊、清單、刪除不是帳號狀態,由 `PasskeyCard` 直接�
 
 ### 5.6 文案
 
-`src/pages/more/PrivacyPage.tsx`:登入方式補「也可以註冊 Face ID / Passkey,伺服器只存公鑰」;「怎麼帶走或刪除」補「『帳號與同步』可以刪除帳號」。
+`src/pages/more/PrivacyPage.tsx`:「資料存在哪裡」更正為照片也會上傳到 Cloudflare(原文「照片目前只在手機上」自 M3-B 起已不正確;2026-10-01 使用者確認一併更正);登入方式補「也可以註冊 Face ID / Passkey,伺服器只存公鑰」;「怎麼帶走或刪除」補「『帳號與同步』可以刪除帳號」。
 
 ## 6. 錯誤處理與邊界
 
