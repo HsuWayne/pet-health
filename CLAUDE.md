@@ -18,11 +18,12 @@ Vite 8、React 19、TypeScript 5、Tailwind v4(`@theme` token 在 `src/styles/to
 - 圖示只用 lucide-react;顏色只用 token,不寫裸 hex。
 - 觸控目標 ≥ 44px;375px 寬不可有水平捲動;底部內容要避開 Tab 列與 safe area。
 - 檔案匯出走 Web Share,不用 `<a download>`。
-- 紀錄型別是註冊表(`src/record-types/`),新增型別只新增檔案並在 `index.ts` 註冊。
+- 紀錄型別是註冊表(`src/record-types/`),新增型別只新增檔案並在 `index.ts` 註冊。型別的 `suggestSchedule` 會讓 `RecordSheet` 在手動存檔後提示建立提醒。
 - 紀錄表單一律 react-hook-form + zodResolver;表單值形狀固定 `{ occurredAt, endedAt?, note?, payload }`,`datetime-local` 字串到存檔時才轉 ISO(`src/domain/time.ts`)。
 - 可選欄位沒有值時省略屬性或設 `undefined`,不存 `null`(唯一索引 `occurrenceKey` 依賴這點)。
 - 備份格式與驗證在 `src/domain/backup/`,任何資料表欄位變動要同步改 `schema.ts` 並加一個 Dexie `version()`。
-- 待辦不落地:排程用 `src/domain/schedule/occurrences.ts` 展開,`src/domain/todo/buildTodos.ts` 組成清單;打勾狀態只看 `records.occurrenceKey`,UI 一律經 `src/hooks/useTodos`。
+- 待辦不落地:排程用 `src/domain/schedule/occurrences.ts` 展開,`src/domain/todo/buildTodos.ts` 組成清單;打勾狀態只看 `records.occurrenceKey`,UI 一律經 `src/hooks/useTodos`。排程沒有「每年」規則種類:每 N 月與每年都是 `monthly` 加 `everyMonths`,表單的每 N 週存成 `interval`。
+- 支出不另開資料表:`src/domain/expense/` 的 `toExpenseRows` 把 `expense` 紀錄與有費用的 `vet_visit` 轉成支出列(看診費用不另建紀錄),UI 一律經 `src/hooks/useExpenses`;分類代碼在 `src/domain/expense/categories.ts`。
 - IndexedDB 不能用 boolean 當索引(`schedules.active` 在 JS 端過濾);ICS 產生器在 `src/domain/ics/`,不加相依。
 - Worker 在 `worker/`,Hono 路由;入口 `worker/index.ts`,路由在 `worker/app.ts`:`/api/*`、`/ics/<家庭代碼>`(D1 即時產生)與未登入用的 `/ics?d=` 回聲,其餘交給 Static Assets;service worker 的 `navigateFallbackDenylist` 排除 `/api/` 與 `/ics`,新增伺服器路由要一併排除。Worker 只能以相對路徑引用 `src/domain/` 的純函式。行事曆走 `webcal://` 訂閱(`src/domain/ics/subscription.ts`),不走分享面板。
 - Worker API:`/api/*` 預設先過 `requireSession`(同步與家庭 API 再加 `requireHousehold`);只有 `/api/health`、`/api/auth/google/*`、`/api/auth/passkey/*`、`GET /api/invites/:token` 公開。讀寫家庭資料(`sync_rows`、`sync_unique`、成員、邀請)的 SQL 一律以 session 的 `household_id` 限定範圍;無家庭的邀請以 `household_id = ? OR (household_id IS NULL AND created_by = ?)`;D1 `IN` 查詢用 `chunkIn`。測試用 `worker/test/harness.ts` 的 Miniflare D1。`/api/auth/*` 與 `/api/invites/*` 先過 `authRateLimit`(`AUTH_LIMITER` 綁定)。

@@ -308,21 +308,21 @@ wrangler.toml     Worker、D1、R2、Cron、Static Assets 綁定
 |---|---|---|
 | 餵養 | feeding | food(string), amount(number)?, unit('g' / 'ml' / '份')? |
 | | water | amountMl |
-| 清潔美容 | bath | shampoo(string)? ← v2 待辦事項 |
-| | nail_trim / ear_clean / brushing / bedding_wash | (無額外欄位) |
+| 清潔美容 | grooming | items(string[]:bath / haircut / nails / ears / brush / teeth / anal_glands / other), shop(string)?, shampoo(string)?(勾洗澡時才有) |
+| | bedding_wash | (無額外欄位) |
 | | litter_clean | (貓專用,無額外欄位) |
 | 醫療 | medication | name, dose, unit, route('口服' / '外用' / '注射')? |
-| | heartworm / rabies_vaccine / combo_vaccine | product(string)?, nextDueDate(date)? |
-| | vet_visit | clinic, reason, diagnosis?, cost(number)? → 儲存時同步建一筆 expense |
+| | deworming / rabies_vaccine / combo_vaccine | product(string)?;下次提醒交給排程,存檔後提示建立 |
+| | vet_visit | clinic, reason, diagnosis?, cost(number)? → 記帳頁讀取時推導成醫療支出,不另建紀錄 |
 | 健康觀察 | skin | itchLevel(1–10), bodyParts(string[]), symptoms(string[]) |
 | | joint | limpScore(0–3), affectedLimbs(string[]) |
 | | weight | kg(number) |
 | | poop | consistency(1–7), color(string)?, abnormal(boolean) |
 | | pee | frequency('normal' / 'more' / 'less'), color(string)? |
-| | condition | appetite(1–3), energy(1–3), vomiting(boolean), other(string)? |
+| | condition | appetite(1–3), energy(1–3), vomitCount(0–20), other(string)? |
 | 活動與其他 | outing | activity('walk' / 'swim' / 'hike' / 'restaurant' / 'camp' / 自訂字串), distanceM?, route(LatLng[])?(預設狗適用;貓可在快速記錄設定手動開啟) |
 | | friend | names(string[]) |
-| | expense | amount, category('food' / 'medical' / 'grooming' / 'supplies' / 'other') |
+| | expense | amount, category('food' / 'medical' / 'grooming' / 'supplies' / 'other'), item(string)? |
 | | note | (只有信封的 note 欄位) |
 
 皮膚 `bodyParts` 代碼(第一版用清單勾選,第四期才做熱區圖):
@@ -347,7 +347,7 @@ wrangler.toml     Worker、D1、R2、Cron、Static Assets 綁定
 ```
 { kind: 'daily',    times: ['08:00', '18:00'] }
 { kind: 'weekly',   weekdays: [1, 4], time: '20:00' }
-{ kind: 'monthly',  dayOfMonth: 15, time: '09:00' }      // 當月無此日則順延月底
+{ kind: 'monthly',  dayOfMonth: 15, time: '09:00', everyMonths: 3 }  // 當月無此日則順延月底;everyMonths 選填(2–24,省略 = 每月),從起始日之後第一次提醒的月份起算;表單的「每年」存成 12
 { kind: 'interval', everyDays: 30, time: '09:00' }        // 從 startDate 起算
 { kind: 'once',     date: '2026-10-03', time: '10:30' }
 ```
@@ -520,7 +520,7 @@ pet-health-backup-2026-09-17.zip
 
 2026-10-02 拆成三段,各自有設計文件與計畫:M4-0 補強 M3-C 遺留問題(`docs/superpowers/specs/2026-10-02-m4-0-m3c-hardening-design.md`);M4-A 補齊型別與記帳;M4-B 報告頁與長圖。
 
-範圍:報告頁五區塊(皮膚、食物、關節、體重、用藥)、體重與搔癢趨勢圖、食物與皮膚時間點對照(附「僅為時間點比對,非因果判定」文字)、長圖輸出經 Web Share;記帳 Tab;補齊其餘型別:bath(含洗劑)、nail_trim、ear_clean、brushing、bedding_wash、heartworm、rabies_vaccine、combo_vaccine、joint、condition、friend、expense。
+範圍:報告頁五區塊(皮膚、食物、關節、體重、用藥)、體重與搔癢趨勢圖、食物與皮膚時間點對照(附「僅為時間點比對,非因果判定」文字)、長圖輸出經 Web Share;記帳 Tab;補齊其餘型別(M4-A,`docs/superpowers/specs/2026-10-02-m4a-record-types-expense-design.md`):bedding_wash、deworming、rabies_vaccine、combo_vaccine、joint、condition、friend、expense;洗澡、剪指甲、清耳朵、刷毛沿用多選的 grooming(加洗劑欄位);排程加每 N 週、每 N 月、每年。
 
 驗收:選近 90 天輸出長圖,用 LINE 傳給自己,圖片可讀(S4)。
 
