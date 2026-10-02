@@ -1,6 +1,6 @@
-import { getDaysInMonth } from "date-fns";
 import type { Pet, Schedule } from "@/data/types";
 import { dayKey, fromDayKey } from "@/domain/time";
+import { firstMonthly } from "@/domain/schedule/occurrences";
 
 const CRLF = "\r\n";
 const BYDAY = ["SU", "MO", "TU", "WE", "TH", "FR", "SA"];
@@ -66,16 +66,6 @@ function firstWeekly(startDate: string, weekdays: number[]): string {
   return startDate;
 }
 
-function firstMonthly(startDate: string, dayOfMonth: number): string {
-  const start = fromDayKey(startDate);
-  for (let m = 0; m < 2; m++) {
-    const first = new Date(start.getFullYear(), start.getMonth() + m, 1);
-    const d = new Date(first.getFullYear(), first.getMonth(), Math.min(dayOfMonth, getDaysInMonth(first)));
-    if (d >= start) return dayKey(d);
-  }
-  return startDate;
-}
-
 function scheduleEvents(s: Schedule, pet: Pet): IcsEvent[] {
   if (!s.active) return [];
   if (s.endDate && s.endDate < s.startDate) return [];
@@ -99,7 +89,8 @@ function scheduleEvents(s: Schedule, pet: Pet): IcsEvent[] {
       const first = firstMonthly(s.startDate, r.dayOfMonth);
       if (s.endDate && first > s.endDate) return [];
       const byDay = r.dayOfMonth <= 28 ? `BYMONTHDAY=${r.dayOfMonth}` : `BYMONTHDAY=${r.dayOfMonth},-1;BYSETPOS=1`;
-      return [{ ...base, uid, dtstart: `DTSTART:${localDateTime(first, r.time)}`, rrule: `FREQ=MONTHLY;${byDay}${until}` }];
+      const interval = r.everyMonths && r.everyMonths > 1 ? `INTERVAL=${r.everyMonths};` : "";
+      return [{ ...base, uid, dtstart: `DTSTART:${localDateTime(first, r.time)}`, rrule: `FREQ=MONTHLY;${interval}${byDay}${until}` }];
     }
     case "interval":
       return [{ ...base, uid, dtstart: `DTSTART:${localDateTime(s.startDate, r.time)}`, rrule: `FREQ=DAILY;INTERVAL=${r.everyDays}${until}` }];

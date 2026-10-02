@@ -111,7 +111,7 @@ export type Weekday = 0 | 1 | 2 | 3 | 4 | 5 | 6;
 export type ScheduleRule =
   | { kind: "daily"; times: string[] }
   | { kind: "weekly"; weekdays: Weekday[]; time: string }
-  | { kind: "monthly"; dayOfMonth: number; time: string } // clamps to the last day of shorter months
+  | { kind: "monthly"; dayOfMonth: number; time: string; everyMonths?: number } // clamps to the last day of shorter months; everyMonths (2-24, omitted = every month) counts from the first occurrence on/after startDate
   | { kind: "interval"; everyDays: number; time: string } // counted from startDate
   | { kind: "once"; date: string; time: string };
 

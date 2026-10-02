@@ -2,7 +2,7 @@ import { strFromU8, unzipSync, zipSync, strToU8 } from "fflate";
 import { describe, expect, it } from "vitest";
 import { z } from "zod";
 import { backupFileName, packBackup } from "@/domain/backup/pack";
-import type { BackupData } from "@/domain/backup/schema";
+import { type BackupData, scheduleRuleSchema } from "@/domain/backup/schema";
 import { unpackBackup } from "@/domain/backup/unpack";
 
 const now = "2026-09-17T01:02:03.000Z";
@@ -189,5 +189,15 @@ describe("backup pack/unpack", () => {
     const r2 = unpackBackup(packBackup(unknownPet, photos, now, 4), schemas, 4);
     expect(r2.ok).toBe(false);
     if (!r2.ok) expect(r2.errors).toContain("schedules[0] (藥): 找不到寵物 nope");
+  });
+});
+
+describe("scheduleRuleSchema", () => {
+  it("accepts everyMonths 2 to 24 on a monthly rule and keeps it", () => {
+    const rule = { kind: "monthly", dayOfMonth: 15, time: "09:00", everyMonths: 3 };
+    expect(scheduleRuleSchema.parse(rule)).toEqual(rule);
+    expect(scheduleRuleSchema.safeParse({ kind: "monthly", dayOfMonth: 15, time: "09:00" }).success).toBe(true);
+    expect(scheduleRuleSchema.safeParse({ ...rule, everyMonths: 1 }).success).toBe(false);
+    expect(scheduleRuleSchema.safeParse({ ...rule, everyMonths: 25 }).success).toBe(false);
   });
 });

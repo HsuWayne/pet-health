@@ -1,6 +1,17 @@
 import { differenceInCalendarDays, getDaysInMonth } from "date-fns";
 import type { Schedule, Weekday } from "@/data/types";
-import { fromDayKey } from "@/domain/time";
+import { dayKey, fromDayKey } from "@/domain/time";
+
+/** The first day on or after startDate that is `dayOfMonth`, or the month's last day when the month is shorter. */
+export function firstMonthly(startDate: string, dayOfMonth: number): string {
+  const start = fromDayKey(startDate);
+  for (let m = 0; m < 2; m++) {
+    const first = new Date(start.getFullYear(), start.getMonth() + m, 1);
+    const d = new Date(first.getFullYear(), first.getMonth(), Math.min(dayOfMonth, getDaysInMonth(first)));
+    if (d >= start) return dayKey(d);
+  }
+  return startDate;
+}
 
 /** The "HH:mm" times a schedule fires on the given local day, sorted and unique. */
 export function occurrencesOn(schedule: Schedule, dayKey: string): string[] {
@@ -14,8 +25,16 @@ export function occurrencesOn(schedule: Schedule, dayKey: string): string[] {
       return [...new Set(rule.times)].sort();
     case "weekly":
       return rule.weekdays.includes(date.getDay() as Weekday) ? [rule.time] : [];
-    case "monthly":
-      return date.getDate() === Math.min(rule.dayOfMonth, getDaysInMonth(date)) ? [rule.time] : [];
+    case "monthly": {
+      if (date.getDate() !== Math.min(rule.dayOfMonth, getDaysInMonth(date))) return [];
+      const every = rule.everyMonths ?? 1;
+      if (every > 1) {
+        const first = fromDayKey(firstMonthly(schedule.startDate, rule.dayOfMonth));
+        const months = (date.getFullYear() - first.getFullYear()) * 12 + date.getMonth() - first.getMonth();
+        if (months % every !== 0) return [];
+      }
+      return [rule.time];
+    }
     case "interval":
       return differenceInCalendarDays(date, fromDayKey(schedule.startDate)) % rule.everyDays === 0 ? [rule.time] : [];
     case "once":

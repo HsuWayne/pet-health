@@ -61,7 +61,7 @@ const weekday = z.int().min(0).max(6);
 export const scheduleRuleSchema = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("daily"), times: z.array(time).min(1).max(6) }),
   z.object({ kind: z.literal("weekly"), weekdays: z.array(weekday).min(1).max(7), time }),
-  z.object({ kind: z.literal("monthly"), dayOfMonth: z.int().min(1).max(31), time }),
+  z.object({ kind: z.literal("monthly"), dayOfMonth: z.int().min(1).max(31), time, everyMonths: z.int().min(2).max(24).optional() }),
   z.object({ kind: z.literal("interval"), everyDays: z.int().min(1).max(365), time }),
   z.object({ kind: z.literal("once"), date: day, time }),
 ]);

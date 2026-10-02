@@ -48,6 +48,16 @@ describe("buildIcs", () => {
     expect(ics).toContain("BEGIN:VALARM\r\nACTION:DISPLAY\r\nDESCRIPTION:小黑:心絲蟲藥\r\nTRIGGER:-PT0M\r\nEND:VALARM\r\n");
   });
 
+  it("monthly with everyMonths adds INTERVAL and keeps the clamp expression", () => {
+    const a = buildIcs({ schedules: [sched({ rule: { kind: "monthly", dayOfMonth: 15, time: "09:00", everyMonths: 3 }, startDate: "2026-10-02" })], pets: [pet], now });
+    expect(a).toContain("DTSTART:20261015T090000\r\n");
+    expect(a).toContain("RRULE:FREQ=MONTHLY;INTERVAL=3;BYMONTHDAY=15\r\n");
+    const b = buildIcs({ schedules: [sched({ rule: { kind: "monthly", dayOfMonth: 31, time: "09:00", everyMonths: 12 }, startDate: "2026-11-30", endDate: "2028-12-31" })], pets: [pet], now });
+    expect(b).toContain("DTSTART:20261130T090000\r\n");
+    // 79 octets: the line is folded, so unfold before matching.
+    expect(b.replace(/\r\n /g, "")).toContain("RRULE:FREQ=MONTHLY;INTERVAL=12;BYMONTHDAY=31,-1;BYSETPOS=1;UNTIL=20281231T235959\r\n");
+  });
+
   it("monthly: plain BYMONTHDAY up to 28, clamp expression above", () => {
     const a = buildIcs({ schedules: [sched({ rule: { kind: "monthly", dayOfMonth: 15, time: "09:00" }, startDate: "2026-09-23" })], pets: [pet], now });
     expect(a).toContain("DTSTART:20261015T090000\r\n");

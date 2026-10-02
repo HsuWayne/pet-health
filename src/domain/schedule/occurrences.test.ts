@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Schedule, ScheduleRule } from "@/data/types";
-import { occurrenceIso, occurrenceKey, occurrencesOn } from "@/domain/schedule/occurrences";
+import { firstMonthly, occurrenceIso, occurrenceKey, occurrencesOn } from "@/domain/schedule/occurrences";
 import { dayKey, timeLabel } from "@/domain/time";
 
 function sched(rule: ScheduleRule, extra: Partial<Schedule> = {}): Schedule {
@@ -28,6 +28,42 @@ describe("occurrencesOn", () => {
     expect(occurrencesOn(s, "2028-02-29")).toEqual(["09:00"]);
     expect(occurrencesOn(s, "2028-02-28")).toEqual([]);
     expect(occurrencesOn(sched({ kind: "monthly", dayOfMonth: 15, time: "09:00" }), "2026-09-15")).toEqual(["09:00"]);
+  });
+
+  it("monthly with everyMonths fires every N months from the first occurrence", () => {
+    const s = sched({ kind: "monthly", dayOfMonth: 15, time: "09:00", everyMonths: 3 }, { startDate: "2026-10-02" });
+    expect(occurrencesOn(s, "2026-10-15")).toEqual(["09:00"]);
+    expect(occurrencesOn(s, "2026-11-15")).toEqual([]);
+    expect(occurrencesOn(s, "2026-12-15")).toEqual([]);
+    expect(occurrencesOn(s, "2027-01-15")).toEqual(["09:00"]);
+    expect(occurrencesOn(s, "2027-01-14")).toEqual([]);
+  });
+
+  it("everyMonths counts from the next month when startDate is past the day", () => {
+    const s = sched({ kind: "monthly", dayOfMonth: 15, time: "09:00", everyMonths: 2 }, { startDate: "2026-10-20" });
+    expect(occurrencesOn(s, "2026-11-15")).toEqual(["09:00"]);
+    expect(occurrencesOn(s, "2026-12-15")).toEqual([]);
+    expect(occurrencesOn(s, "2027-01-15")).toEqual(["09:00"]);
+  });
+
+  it("everyMonths keeps the month-end clamp", () => {
+    const s = sched({ kind: "monthly", dayOfMonth: 31, time: "09:00", everyMonths: 3 }, { startDate: "2026-11-30" });
+    expect(occurrencesOn(s, "2026-11-30")).toEqual(["09:00"]);
+    expect(occurrencesOn(s, "2026-12-31")).toEqual([]);
+    expect(occurrencesOn(s, "2027-01-31")).toEqual([]);
+    expect(occurrencesOn(s, "2027-02-28")).toEqual(["09:00"]);
+    expect(occurrencesOn(s, "2027-05-31")).toEqual(["09:00"]);
+  });
+
+  it("everyMonths 12 is yearly, Feb 29 falls on Feb 28 in common years", () => {
+    const yearly = sched({ kind: "monthly", dayOfMonth: 2, time: "09:00", everyMonths: 12 }, { startDate: "2027-10-02", endDate: "2029-10-01" });
+    expect(occurrencesOn(yearly, "2027-10-02")).toEqual(["09:00"]);
+    expect(occurrencesOn(yearly, "2028-04-02")).toEqual([]);
+    expect(occurrencesOn(yearly, "2028-10-02")).toEqual(["09:00"]);
+    expect(occurrencesOn(yearly, "2029-10-02")).toEqual([]); // after endDate
+    const leap = sched({ kind: "monthly", dayOfMonth: 29, time: "09:00", everyMonths: 12 }, { startDate: "2028-02-29" });
+    expect(occurrencesOn(leap, "2029-02-28")).toEqual(["09:00"]);
+    expect(occurrencesOn(leap, "2029-03-29")).toEqual([]);
   });
 
   it("interval counts from startDate", () => {
@@ -62,5 +98,14 @@ describe("occurrenceKey / occurrenceIso", () => {
     const iso = occurrenceIso("2026-09-23", "08:05");
     expect(dayKey(iso)).toBe("2026-09-23");
     expect(timeLabel(iso)).toBe("08:05");
+  });
+});
+
+describe("firstMonthly", () => {
+  it("returns the first matching day on or after startDate, clamped to the month end", () => {
+    expect(firstMonthly("2026-10-02", 15)).toBe("2026-10-15");
+    expect(firstMonthly("2026-10-15", 15)).toBe("2026-10-15");
+    expect(firstMonthly("2026-10-20", 15)).toBe("2026-11-15");
+    expect(firstMonthly("2026-11-30", 31)).toBe("2026-11-30");
   });
 });
