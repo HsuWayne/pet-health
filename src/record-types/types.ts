@@ -57,6 +57,8 @@ export interface RecordTypeDef<P extends Record<string, unknown> = Record<string
   defaultPayload: P;
   /** Overrides applied on top of defaultPayload for the form only (e.g. leave a number empty). */
   formDefaults?: Record<string, unknown>;
+  /** After a manual save, offer to create a reminder with this repeat when the pet has none for this type. */
+  suggestSchedule?: "monthly" | "yearly";
   /** Payload fields. null when the type has no payload fields. */
   Form: ComponentType<RecordFormProps> | null;
   summary: (record: PetRecord) => string;

@@ -27,10 +27,12 @@ export function groomingItemLabel(code: string): string {
 const schema = z.object({
   items: z.array(z.string()).min(1, "請至少選一個項目"),
   shop: z.string().trim().max(60, "最多 60 字").optional(),
+  shampoo: z.string().trim().max(40, "最多 40 字").optional(),
 });
 export type GroomingPayload = z.infer<typeof schema>;
 
 function GroomingForm({ form }: RecordFormProps) {
+  const items = (form.watch("payload.items") as string[] | undefined) ?? [];
   return (
     <>
       <Field label="項目" error={payloadError(form, "items")}>
@@ -42,11 +44,20 @@ function GroomingForm({ form }: RecordFormProps) {
               ariaLabel="美容項目"
               options={GROOMING_ITEMS.map((i) => ({ value: i.code, label: i.label }))}
               value={(field.value as string[] | undefined) ?? []}
-              onChange={field.onChange}
+              onChange={(next) => {
+                field.onChange(next);
+                // The shampoo field disappears with 洗澡; do not keep a value the user can no longer see.
+                if (!next.includes("bath")) form.setValue("payload.shampoo", undefined);
+              }}
             />
           )}
         />
       </Field>
+      {items.includes("bath") && (
+        <Field label="洗劑(可留空)" htmlFor="grooming-shampoo" error={payloadError(form, "shampoo")}>
+          <Input id="grooming-shampoo" className="h-12 text-base" {...form.register("payload.shampoo", { setValueAs: emptyToUndefined })} />
+        </Field>
+      )}
       <Field label="店家(可留空)" htmlFor="grooming-shop" error={payloadError(form, "shop")}>
         <Input id="grooming-shop" className="h-12 text-base" placeholder="自己洗可留空" {...form.register("payload.shop", { setValueAs: emptyToUndefined })} />
       </Field>
@@ -66,7 +77,7 @@ export const groomingType: RecordTypeDef<GroomingPayload> = {
   Form: GroomingForm,
   summary: (r) => {
     const p = r.payload as GroomingPayload;
-    const items = p.items.map(groomingItemLabel).join("、");
+    const items = p.items.map((code) => (code === "bath" && p.shampoo ? `${groomingItemLabel(code)}(${p.shampoo})` : groomingItemLabel(code))).join("、");
     return p.shop ? `${items} · ${p.shop}` : items;
   },
 };

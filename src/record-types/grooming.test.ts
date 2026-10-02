@@ -25,4 +25,11 @@ describe("grooming type", () => {
     expect(groomingType.summary(rec({ items: ["bath", "nails"] }))).toBe("洗澡、剪指甲");
     expect(groomingType.summary(rec({ items: ["bath"], shop: "毛孩美容" }))).toBe("洗澡 · 毛孩美容");
   });
+
+  it("shampoo is optional, at most 40 characters, and shown after 洗澡", () => {
+    expect(groomingType.payloadSchema.safeParse({ items: ["bath"], shampoo: "低敏洗劑" }).success).toBe(true);
+    expect(groomingType.payloadSchema.safeParse({ items: ["bath"], shampoo: "x".repeat(41) }).success).toBe(false);
+    expect(groomingType.summary(rec({ items: ["bath", "nails"], shampoo: "低敏洗劑", shop: "毛孩美容" }))).toBe("洗澡(低敏洗劑)、剪指甲 · 毛孩美容");
+    expect(groomingType.summary(rec({ items: ["nails"], shampoo: "低敏洗劑" }))).toBe("剪指甲");
+  });
 });

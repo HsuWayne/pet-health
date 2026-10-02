@@ -97,3 +97,38 @@ test("a type outside the pet's default species can be enabled and recorded", asy
   // Card name is "<label> <time> <summary>"; the summary is the default activity.
   await expect(page.getByRole("button", { name: /出去玩.*散步/ })).toBeVisible();
 });
+
+test("deworming records the product", async ({ page }) => {
+  await createPet(page, "小黑");
+  await page.goto("/");
+  await page.getByRole("button", { name: "新增紀錄" }).click();
+  await page.getByRole("button", { name: "驅蟲", exact: true }).click();
+  const sheet = page.getByRole("dialog");
+  await sheet.getByLabel("產品(可留空)").fill("一錠除");
+  await sheet.getByRole("button", { name: "儲存" }).click();
+  await expect(page.getByRole("button", { name: /驅蟲.*一錠除/ })).toBeVisible();
+});
+
+test("the shampoo field follows 洗澡 and is dropped when 洗澡 is unticked", async ({ page }) => {
+  await createPet(page, "小黑");
+  await page.goto("/");
+  await page.getByRole("button", { name: "新增紀錄" }).click();
+  await page.getByRole("button", { name: "美容", exact: true }).click();
+  const sheet = page.getByRole("dialog");
+  const items = sheet.getByRole("group", { name: "美容項目" });
+  await expect(sheet.getByLabel("洗劑(可留空)")).toHaveCount(0);
+  await items.getByRole("button", { name: "洗澡" }).click();
+  await sheet.getByLabel("洗劑(可留空)").fill("低敏洗劑");
+  await sheet.getByRole("button", { name: "儲存" }).click();
+  await expect(page.getByRole("button", { name: /美容.*洗澡.低敏洗劑/ })).toBeVisible();
+
+  // Untick 洗澡 after typing a shampoo: the hidden value must not be saved.
+  await page.getByRole("button", { name: /美容.*洗澡.低敏洗劑/ }).click();
+  await items.getByRole("button", { name: "洗澡" }).click();
+  await items.getByRole("button", { name: "剪指甲" }).click();
+  await sheet.getByRole("button", { name: "儲存" }).click();
+  await expect(page.getByRole("button", { name: /美容.*剪指甲/ })).toBeVisible();
+  await page.getByRole("button", { name: /美容.*剪指甲/ }).click();
+  await items.getByRole("button", { name: "洗澡" }).click();
+  await expect(sheet.getByLabel("洗劑(可留空)")).toHaveValue("");
+});
