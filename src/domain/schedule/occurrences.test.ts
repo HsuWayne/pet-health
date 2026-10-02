@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Schedule, ScheduleRule } from "@/data/types";
-import { firstMonthly, occurrenceIso, occurrenceKey, occurrencesOn } from "@/domain/schedule/occurrences";
+import { firstMonthly, occurrenceIso, occurrenceKey, occurrencesOn, scheduleEnded } from "@/domain/schedule/occurrences";
 import { dayKey, timeLabel } from "@/domain/time";
 
 function sched(rule: ScheduleRule, extra: Partial<Schedule> = {}): Schedule {
@@ -107,5 +107,16 @@ describe("firstMonthly", () => {
     expect(firstMonthly("2026-10-15", 15)).toBe("2026-10-15");
     expect(firstMonthly("2026-10-20", 15)).toBe("2026-11-15");
     expect(firstMonthly("2026-11-30", 31)).toBe("2026-11-30");
+  });
+});
+
+describe("scheduleEnded", () => {
+  it("is true once the end date or a one-off date has passed", () => {
+    const daily: ScheduleRule = { kind: "daily", times: ["08:00"] };
+    expect(scheduleEnded(sched(daily), "2026-10-02")).toBe(false);
+    expect(scheduleEnded(sched(daily, { endDate: "2026-10-01" }), "2026-10-02")).toBe(true);
+    expect(scheduleEnded(sched(daily, { endDate: "2026-10-02" }), "2026-10-02")).toBe(false);
+    expect(scheduleEnded(sched({ kind: "once", date: "2026-10-01", time: "09:00" }), "2026-10-02")).toBe(true);
+    expect(scheduleEnded(sched({ kind: "once", date: "2026-10-02", time: "09:00" }), "2026-10-02")).toBe(false);
   });
 });

@@ -16,6 +16,7 @@ import { photoRepo } from "@/data/repos/photoRepo";
 import { recordRepo } from "@/data/repos/recordRepo";
 import { scheduleRepo } from "@/data/repos/scheduleRepo";
 import type { Pet, PetRecord } from "@/data/types";
+import { scheduleEnded } from "@/domain/schedule/occurrences";
 import { dayKey, nowIso, toLocalInputValue } from "@/domain/time";
 import { CATEGORY_CLASS, type RecordFormValues, type RecordTypeDef, getRecordType } from "@/record-types";
 import { buildRecordFormSchema, editPatch, initialFormValues, toNewRecord } from "./recordForm";
@@ -155,7 +156,8 @@ function TypedSheet({ def, record, initialPetId, pets, onClose, dismissRef }: Ty
     } else {
       await recordRepo.add(data);
       // Only manual records pass through this sheet (todo ticks do not), so a ticked reminder is never asked again.
-      const offerReminder = def.suggestSchedule !== undefined && !(await scheduleRepo.listActive(petId)).some((s) => s.recordType === def.code);
+      const today = dayKey(new Date());
+      const offerReminder = def.suggestSchedule !== undefined && !(await scheduleRepo.listActive(petId)).some((s) => s.recordType === def.code && !scheduleEnded(s, today));
       if (offerReminder) {
         const to = `/more/schedules/new?petId=${encodeURIComponent(petId)}&type=${def.code}&from=${dayKey(data.occurredAt)}`;
         toast.success("已記錄。要建立下次提醒嗎?", { duration: 10_000, classNames: { actionButton: "min-h-11 px-4" }, action: { label: "建立提醒", onClick: () => navigate(to) } });

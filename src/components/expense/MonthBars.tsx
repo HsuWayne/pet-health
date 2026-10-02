@@ -1,4 +1,4 @@
-import { formatAmount } from "@/domain/expense/expense";
+import { barPercent, formatAmount } from "@/domain/expense/expense";
 
 interface MonthBarsProps {
   /** 12 totals, index 0 = January. */
@@ -21,7 +21,7 @@ export function MonthBars({ byMonth, onPick }: MonthBarsProps) {
           className="flex min-h-11 min-w-11 cursor-pointer flex-col items-center gap-1 rounded-control transition-colors active:bg-muted"
         >
           <span className="flex h-20 w-full items-end justify-center">
-            <span className="w-5 rounded-t-control bg-primary" style={{ height: `${max > 0 ? Math.round((amount / max) * 100) : 0}%` }} />
+            <span className="w-5 rounded-t-control bg-primary" style={{ height: `${barPercent(amount, max)}%` }} />
           </span>
           <span className="text-xs text-muted-foreground">{i + 1}月</span>
         </button>

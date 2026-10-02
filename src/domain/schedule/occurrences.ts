@@ -42,6 +42,12 @@ export function occurrencesOn(schedule: Schedule, dayKey: string): string[] {
   }
 }
 
+/** True when the schedule can no longer fire on or after `today`: past its end date, or a one-off in the past. */
+export function scheduleEnded(schedule: Schedule, today: string): boolean {
+  if (schedule.endDate && schedule.endDate < today) return true;
+  return schedule.rule.kind === "once" && schedule.rule.date < today;
+}
+
 /** Stored on the record a ticked todo creates; unique index on records. */
 export function occurrenceKey(scheduleId: string, dayKey: string, time: string): string {
   return `${scheduleId}:${dayKey}:${time}`;

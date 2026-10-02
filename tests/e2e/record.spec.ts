@@ -249,3 +249,70 @@ test("switching the offered deworming reminder to every 3 months moves the first
   await page.getByRole("button", { name: "儲存" }).click();
   await expect(page.getByText(`驅蟲 · 每 3 個月 ${first.getDate()} 日 09:00`)).toBeVisible();
 });
+
+test("tapping a suggested friend does not also add the half-typed text; the input closes at 10 names", async ({ page }) => {
+  await createPet(page, "小黑");
+  await page.goto("/");
+  await page.getByRole("button", { name: "新增紀錄" }).click();
+  await page.getByRole("button", { name: "朋友", exact: true }).click();
+  const sheet = page.getByRole("dialog");
+  const input = sheet.getByPlaceholder("朋友的名字");
+  await input.fill("麻糬");
+  await sheet.getByRole("button", { name: "儲存" }).click();
+  await expect(page.getByRole("button", { name: /朋友.*和 麻糬 玩/ })).toBeVisible();
+
+  await page.getByRole("button", { name: "新增紀錄" }).click();
+  await page.getByRole("button", { name: "朋友", exact: true }).click();
+  await input.fill("麻");
+  await sheet.getByRole("group", { name: "以前記過的名字" }).getByRole("button", { name: "麻糬" }).click();
+  await expect(sheet.getByRole("button", { name: "移除 麻糬" })).toBeVisible();
+  await expect(sheet.getByRole("button", { name: "移除 麻", exact: true })).toHaveCount(0);
+  await expect(input).toHaveValue("");
+
+  for (let i = 1; i <= 9; i++) {
+    await input.fill(`朋友${i}`);
+    await input.press("Enter");
+  }
+  await expect(sheet.getByRole("button", { name: /^移除 / })).toHaveCount(10);
+  await expect(sheet.getByPlaceholder("最多 10 個")).toBeDisabled();
+  await expect(sheet.getByRole("button", { name: "加入" })).toBeDisabled();
+});
+
+test("a reminder that already ended does not hide the offer", async ({ page }) => {
+  await createPet(page, "小黑");
+  const yesterday = new Date();
+  yesterday.setDate(yesterday.getDate() - 1);
+  const day = `${yesterday.getFullYear()}-${String(yesterday.getMonth() + 1).padStart(2, "0")}-${String(yesterday.getDate()).padStart(2, "0")}`;
+  await page.goto("/more/schedules/new");
+  await page.getByRole("radio", { name: "驅蟲" }).click();
+  await page.getByRole("radio", { name: "單次" }).click();
+  await page.getByLabel("日期").fill(day);
+  await page.getByRole("button", { name: "儲存" }).click();
+  await expect(page).toHaveURL(/\/more\/schedules$/);
+
+  await page.goto("/");
+  await page.getByRole("button", { name: "新增紀錄" }).click();
+  await page.getByRole("button", { name: "驅蟲", exact: true }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "儲存" }).click();
+  await expect(page.getByRole("button", { name: "建立提醒" })).toBeVisible();
+});
+
+test("the offer still prefills when the new-reminder page is already open", async ({ page }) => {
+  await createPet(page, "小黑");
+  await page.goto("/");
+  await page.getByRole("button", { name: "新增紀錄" }).click();
+  await page.getByRole("button", { name: "狂犬病疫苗", exact: true }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "儲存" }).click();
+  await expect(page.getByRole("button", { name: "建立提醒" })).toBeVisible();
+
+  // Move to the blank new-reminder form through the router (no reload), so the toast stays on screen.
+  await page.evaluate(() => {
+    window.history.pushState({}, "", "/more/schedules/new");
+    window.dispatchEvent(new PopStateEvent("popstate"));
+  });
+  await expect(page.getByRole("heading", { name: "新增提醒" })).toBeVisible();
+  await expect(page.getByLabel("標題")).toHaveValue("");
+  await page.getByRole("button", { name: "建立提醒" }).click();
+  await expect(page.getByLabel("標題")).toHaveValue("狂犬病疫苗");
+  await expect(page.getByRole("radio", { name: "每年" })).toBeChecked();
+});

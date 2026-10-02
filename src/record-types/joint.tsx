@@ -7,8 +7,8 @@ import { ToggleChips } from "@/components/form/ToggleChips";
 import { payloadError } from "@/components/form/formUtils";
 import type { RecordFormProps, RecordTypeDef } from "./types";
 
-export const LIMP_LABELS = ["正常", "輕微", "明顯", "不敢著地"];
-export const LIMBS = [
+const LIMP_LABELS = ["正常", "輕微", "明顯", "不敢著地"];
+const LIMBS = [
   { code: "lf", label: "左前" },
   { code: "rf", label: "右前" },
   { code: "lh", label: "左後" },

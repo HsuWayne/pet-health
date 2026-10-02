@@ -20,15 +20,17 @@ export type FriendPayload = z.infer<typeof schema>;
 function NamesInput({ value, onChange }: { value: string[]; onChange: (value: string[]) => void }) {
   const [draft, setDraft] = useState("");
   const suggestions = useFriendNames().filter((n) => !value.includes(n));
+  const full = value.length >= MAX_NAMES;
 
   function add(raw: string) {
     const name = raw.trim();
-    if (!name || value.length >= MAX_NAMES || value.includes(name)) return;
+    if (!name || full || value.includes(name)) return;
     onChange([...value, name]);
   }
 
-  function commitDraft() {
-    add(draft);
+  /** Takes the text from the input itself, so it does not depend on a re-render having happened. */
+  function commit(raw: string) {
+    add(raw);
     setDraft("");
   }
 
@@ -57,17 +59,18 @@ function NamesInput({ value, onChange }: { value: string[]; onChange: (value: st
           value={draft}
           maxLength={MAX_NAME_LENGTH}
           className="h-12 text-base"
-          placeholder="朋友的名字"
+          placeholder={full ? "最多 10 個" : "朋友的名字"}
+          disabled={full}
           onChange={(e) => setDraft(e.target.value)}
           // A name typed but not added is still meant to be saved: 儲存 blurs this input first.
-          onBlur={commitDraft}
+          onBlur={(e) => commit(e.currentTarget.value)}
           onKeyDown={(e) => {
             if (e.key !== "Enter" || e.nativeEvent.isComposing) return;
             e.preventDefault();
-            commitDraft();
+            commit(e.currentTarget.value);
           }}
         />
-        <Button type="button" variant="outline" className="h-12 shrink-0 rounded-control px-4" onClick={commitDraft}>
+        <Button type="button" variant="outline" className="h-12 shrink-0 rounded-control px-4" disabled={full} onClick={() => commit(draft)}>
           加入
         </Button>
       </div>
@@ -77,7 +80,9 @@ function NamesInput({ value, onChange }: { value: string[]; onChange: (value: st
             <button
               key={n}
               type="button"
-              onClick={() => add(n)}
+              // Keep the input focused so its half-typed text is not added on blur; picking a name replaces it.
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={() => commit(n)}
               className="min-h-11 cursor-pointer rounded-pill border border-border bg-card px-4 text-sm font-semibold text-foreground active:bg-muted"
             >
               {n}

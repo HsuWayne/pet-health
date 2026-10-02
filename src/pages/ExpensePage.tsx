@@ -97,7 +97,7 @@ export default function ExpensePage() {
 
         <section aria-label="支出總額" className="rounded-card bg-card p-4 shadow-card">
           <p className="text-xs font-semibold text-muted-foreground">{mode === "month" ? "當月支出" : "全年支出"}</p>
-          <p className="mt-1 font-heading text-3xl leading-none">{formatAmount(summary.total)}</p>
+          <p className="mt-1 font-heading text-3xl leading-none">{rows === undefined ? "…" : formatAmount(summary.total)}</p>
         </section>
 
         {rows !== undefined && list.length === 0 && (

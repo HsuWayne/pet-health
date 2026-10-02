@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { PetRecord } from "@/data/types";
-import { formatAmount, monthSummary, toExpenseRows, yearSummary } from "@/domain/expense/expense";
+import { barPercent, formatAmount, monthSummary, toExpenseRows, yearSummary } from "@/domain/expense/expense";
 
 /** Local wall-clock time as ISO, so the tests pass in any timezone. */
 const at = (y: number, m: number, d: number, h = 12) => new Date(y, m - 1, d, h).toISOString();
@@ -78,5 +78,15 @@ describe("formatAmount", () => {
     expect(formatAmount(0)).toBe("$0");
     expect(formatAmount(1200)).toBe("$1,200");
     expect(formatAmount(9999999)).toBe("$9,999,999");
+  });
+});
+
+describe("barPercent", () => {
+  it("scales to the tallest month and keeps a small month visible", () => {
+    expect(barPercent(30000, 30000)).toBe(100);
+    expect(barPercent(15000, 30000)).toBe(50);
+    expect(barPercent(100, 30000)).toBe(4);
+    expect(barPercent(0, 30000)).toBe(0);
+    expect(barPercent(0, 0)).toBe(0);
   });
 });

@@ -367,5 +367,7 @@ function ScheduleFormBody({ scheduleId }: { scheduleId: string | undefined }) {
 
 export default function ScheduleFormPage() {
   const { scheduleId } = useParams();
-  return <ScheduleFormBody key={scheduleId ?? "new"} scheduleId={scheduleId} />;
+  const [params] = useSearchParams();
+  // A new form is keyed by its query string so the reminder offer can prefill a form that is already open.
+  return <ScheduleFormBody key={scheduleId ?? `new?${params.toString()}`} scheduleId={scheduleId} />;
 }

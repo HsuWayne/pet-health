@@ -10,11 +10,14 @@ import { ALL_PETS } from "@/domain/pet";
 export function useExpenses(selection: string, petIds: string[], range: { from: string; to: string }): ExpenseRow[] | undefined {
   // Arrays are compared by identity; join them so callers can pass a fresh array each render.
   const petIdsKey = petIds.join(",");
-  return useLiveQuery(async () => {
-    if (!selection) return [];
+  const queryKey = [selection, petIdsKey, range.from, range.to].join("|");
+  const result = useLiveQuery(async () => {
+    if (!selection) return { queryKey, rows: [] as ExpenseRow[] };
     const all = selection === ALL_PETS;
     const records = await recordRepo.listBetween(all ? null : selection, range.from, range.to);
     const keep = new Set(petIdsKey.split(","));
-    return toExpenseRows(all ? records.filter((r) => keep.has(r.petId)) : records);
-  }, [selection, petIdsKey, range.from, range.to]);
+    return { queryKey, rows: toExpenseRows(all ? records.filter((r) => keep.has(r.petId)) : records) };
+  }, [queryKey]);
+  // useLiveQuery keeps the previous result until the new query settles; never hand out another period's rows.
+  return result?.queryKey === queryKey ? result.rows : undefined;
 }

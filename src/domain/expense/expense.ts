@@ -68,6 +68,12 @@ export function yearSummary(rows: ExpenseRow[], year: number): ExpenseSummary & 
   return { ...monthSummary(inYear), byMonth };
 }
 
+/** Bar height in percent of the tallest month; a month with any spending stays visible. */
+export function barPercent(amount: number, max: number): number {
+  if (amount <= 0 || max <= 0) return 0;
+  return Math.max(4, Math.round((amount / max) * 100));
+}
+
 export function formatAmount(amount: number): string {
   return `$${amount.toLocaleString("zh-TW")}`;
 }
