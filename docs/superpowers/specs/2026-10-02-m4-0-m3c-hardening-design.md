@@ -109,15 +109,15 @@ export function runDailySweeps(env: Env, now: Date): Promise<unknown> {
 - 有家庭的使用者用 passkey 登入,回傳的 account 帶該家庭。
 - RP ID 不符的 assertion → 400 `passkey_failed`。
 - 未過期登入 challenge 達 `SIGN_IN_CHALLENGE_MAX` → 429 `rate_limited`,列數不增加,回應不帶 challenge cookie;已過期的列與註冊 challenge(`user_id` 非空)不計入。
-- 計數器:資料庫內的 counter 高於本次 `newCounter` 時不被蓋掉;counter 為 0 的 passkey 登入後 `last_used_at` 有更新。
+- 計數器:counter 為 0 的 passkey 登入後 `last_used_at` 有更新(守住 `<=`)。併發時較舊計數不覆蓋的分支只在兩個請求交錯時出現,測試內無法穩定重現,不寫單元測試。
 
 `rate-limit.test.ts` 新增:Google callback 被限流 → 302 到 `/more/account?login=rate`。
 
-`sweep.test.ts` 新增:`runDailySweeps` 清掉過期 challenge、保留未過期的(證明接線)。
+新檔 `cron.test.ts`:`runDailySweeps` 清掉過期 challenge、保留未過期的(證明接線)。
 
 ### 6.2 客戶端單元(`src/sync/account.test.ts`)
 
-`signOutAll` 離線:行為與 `signOut` 離線一致(共用 `endSession`),斷言最終狀態與快取清除。實作時先讀現有的 `signOut` 離線測試,比照寫。
+`signOutAll` 離線:`endSession` 只吞 401,網路錯誤往外丟;斷言丟出 `NetworkError`、狀態仍為 `ready`、快取保留。
 
 ### 6.3 e2e(`tests/e2e/`,`page.route` 攔 `/api`)
 
@@ -130,6 +130,7 @@ export function runDailySweeps(env: Env, now: Date): Promise<unknown> {
 `DeleteAccountDialog`:
 - `DELETE /api/me` 延遲回應期間:取消鈕停用、按 Esc 對話框仍在;回應後關閉並出現成功提示。
 - `DELETE /api/me` 回 401 → 「登入已過期,請重新登入後再刪除」。
+- `DELETE /api/me` 斷線失敗 → 對話框留著,取消鈕恢復可按。
 
 passkey 登入鈕:`/api/auth/passkey/options` 延遲回應期間按鈕停用。
 
@@ -143,10 +144,9 @@ typecheck、unit、build 過了才 commit;動到 UI 的任務再加 e2e。
 
 1. Worker:challenge 上限 + 測試。
 2. Worker:Google callback 限流、計數器條件 + 測試。
-3. Worker:`runDailySweeps` 與其餘補測(有家庭登入、RP ID 不符)。
-4. 客戶端:三個元件修正 + `signOutAll` 離線測試。
-5. e2e:`PasskeyCard`、`DeleteAccountDialog`、登入鈕。
-6. 文件、合併、部署、驗收。
+3. Worker:`runDailySweeps` 與測試(有家庭登入、RP ID 不符兩個補測併入第 2 項)。
+4. 客戶端:e2e 先行,三個元件修正 + `signOutAll` 離線測試。
+5. 文件、合併、部署、驗收。
 
 ## 8. 使用者要做的事
 
