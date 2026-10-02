@@ -314,3 +314,24 @@ test("the passkey sign-in button is disabled while a sign-in is running and come
   await expect(page.getByText("無法連線,請檢查連線後再試")).toBeVisible();
   await expect(button).toBeEnabled();
 });
+
+test("a passkey sign-in refused for too many attempts does not promise a one-minute wait", async ({ page }) => {
+  await page.route("**/api/auth/passkey/options", (route) => route.fulfill({ status: 429, json: { error: "rate_limited" } }));
+  await page.goto("/more/account");
+  await page.getByRole("button", { name: "用 Face ID / Passkey 登入" }).click();
+  await expect(page.getByText("嘗試次數太多,請稍後再試")).toBeVisible();
+});
+
+test("the passkey list can be retried in place after it failed to load", async ({ page }) => {
+  let online = false;
+  await signedIn(page);
+  await page.route("**/api/passkeys", (route) => (online ? route.fulfill({ json: [{ id: "a", label: "iPhone", createdAt: "2026-10-05T04:00:00.000Z" }] }) : route.abort("failed")));
+  await page.goto("/more/account");
+  const card = page.getByRole("region", { name: "Face ID 與 Passkey" });
+  await expect(card.getByText("需要連線才能管理 Passkey")).toBeVisible();
+  online = true;
+  await card.getByRole("button", { name: "重試" }).click();
+  await expect(card.getByText("iPhone")).toBeVisible();
+  await expect(card.getByText("需要連線才能管理 Passkey")).toHaveCount(0);
+  await expect(card.getByRole("button", { name: "用 Face ID 登入這台裝置" })).toBeEnabled();
+});

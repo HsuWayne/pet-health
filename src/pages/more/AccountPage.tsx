@@ -86,7 +86,8 @@ export default function AccountPage() {
       await accountStore.signInWithPasskey();
     } catch (err) {
       console.error(err);
-      if (err instanceof ApiError && err.status === 429) toast.error("嘗試次數太多,請一分鐘後再試");
+      // No fixed wait: the per-address limit clears in a minute, the sign-in challenge cap in up to five.
+      if (err instanceof ApiError && err.status === 429) toast.error("嘗試次數太多,請稍後再試");
       else if (isOffline(err)) toast.error("無法連線,請檢查連線後再試");
       else toast.error("Face ID 登入失敗,請改用 Google 登入");
     } finally {
