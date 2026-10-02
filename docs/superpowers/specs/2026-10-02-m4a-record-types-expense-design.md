@@ -143,7 +143,7 @@ yearSummary(rows, year): { total; byCategory; byMonth: number[] /* 12 格 */ }
 ## 7. 測試
 
 - 單元:8 個新型別與 `grooming` 的 schema / summary;`src/domain/expense/`(混合來源、cost 為 0 或缺、跨月跨年邊界、壞 payload);`monthRangeIso` / `yearRangeIso`;排程預填函式;`recordRepo.listOfType`;`everyMonths` 的展開(每 3 個月、每 12 個月、月底日、起始日不在該日、結束日邊界、省略時與現在相同)、`ruleText`、ICS 輸出、表單往返(天/週/月/每年四種存檔對應與讀回)。
-- e2e(`tests/e2e/expense.spec.ts` 與既有 `record.spec.ts` / `schedule.spec.ts` 擴充):新增支出後月總額變動;看診費用出現在醫療;年檢視合計與點長條切月;375px 無水平捲動;心絲蟲存檔提示 → 排程表單預填;已有排程時不提示;勾洗澡才出現洗劑欄位;friend 帶出舊名字。
+- e2e(`tests/e2e/expense.spec.ts` 與既有 `record.spec.ts` / `schedule.spec.ts` 擴充):新增支出後月總額變動;看診費用出現在醫療;年檢視合計與點長條切月;375px 無水平捲動;驅蟲存檔提示 → 排程表單預填;已有排程時不提示;勾洗澡才出現洗劑欄位;friend 帶出舊名字。
 - 備份單元測試加一筆新型別紀錄與一個每 3 個月排程的來回。
 - e2e 加:建立每 3 個月的排程後,到期日出現在行事曆頁、隔月不出現。
 
