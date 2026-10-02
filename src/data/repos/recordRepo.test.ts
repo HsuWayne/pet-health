@@ -12,6 +12,21 @@ describe("recordRepo", () => {
     await db.records.clear();
   });
 
+  it("listOfType returns the newest records of a type across the given pets", async () => {
+    await recordRepo.add(rec("p1", "2026-09-17T01:00:00.000Z", "friend"));
+    const newest = await recordRepo.add(rec("p2", "2026-09-19T01:00:00.000Z", "friend"));
+    await recordRepo.add(rec("p1", "2026-09-18T01:00:00.000Z", "friend"));
+    await recordRepo.add(rec("p1", "2026-09-20T01:00:00.000Z", "water"));
+    await recordRepo.add(rec("p3", "2026-09-21T01:00:00.000Z", "friend"));
+    const gone = await recordRepo.add(rec("p1", "2026-09-22T01:00:00.000Z", "friend"));
+    await recordRepo.softDelete(gone.id);
+
+    const list = await recordRepo.listOfType(["p1", "p2"], "friend", 2);
+    expect(list.map((r) => r.occurredAt)).toEqual(["2026-09-19T01:00:00.000Z", "2026-09-18T01:00:00.000Z"]);
+    expect(list[0].id).toBe(newest.id);
+    expect(await recordRepo.listOfType([], "friend", 5)).toEqual([]);
+  });
+
   it("adds a record and reads it back", async () => {
     const r = await recordRepo.add(rec("p1", "2026-09-17T01:00:00.000Z"));
     expect(r.id).toHaveLength(36);

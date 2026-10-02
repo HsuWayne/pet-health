@@ -153,3 +153,25 @@ test("joint needs a limb when limping; condition shows vomiting in the summary",
   await sheet.getByRole("button", { name: "儲存" }).click();
   await expect(page.getByRole("button", { name: /精神食慾.*食慾 正常 · 精神 差 · 嘔吐 2 次/ })).toBeVisible();
 });
+
+test("a friend name typed but not added is still saved, and is offered next time", async ({ page }) => {
+  await createPet(page, "小黑");
+  await page.goto("/");
+  await page.getByRole("button", { name: "新增紀錄" }).click();
+  await page.getByRole("button", { name: "朋友", exact: true }).click();
+  const sheet = page.getByRole("dialog");
+  await sheet.getByPlaceholder("朋友的名字").fill("麻糬");
+  await sheet.getByRole("button", { name: "儲存" }).click();
+  await expect(page.getByRole("button", { name: /朋友.*和 麻糬 玩/ })).toBeVisible();
+
+  await page.getByRole("button", { name: "新增紀錄" }).click();
+  await page.getByRole("button", { name: "朋友", exact: true }).click();
+  await sheet.getByRole("button", { name: "儲存" }).click();
+  await expect(sheet.getByRole("alert")).toContainText("請至少加一個朋友");
+  await sheet.getByRole("group", { name: "以前記過的名字" }).getByRole("button", { name: "麻糬" }).click();
+  await sheet.getByPlaceholder("朋友的名字").fill("阿福");
+  await sheet.getByRole("button", { name: "加入" }).click();
+  await expect(sheet.getByRole("button", { name: "移除 阿福" })).toBeVisible();
+  await sheet.getByRole("button", { name: "儲存" }).click();
+  await expect(page.getByRole("button", { name: /朋友.*和 麻糬、阿福 玩/ })).toBeVisible();
+});

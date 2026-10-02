@@ -4,7 +4,7 @@ import { getRecordType, listRecordTypes } from "@/record-types";
 describe("record type index", () => {
   it("registers every type in display order", () => {
     expect(listRecordTypes().map((d) => d.code)).toEqual([
-      "feeding", "water", "weight", "poop", "pee", "litter_clean", "grooming", "bedding_wash", "medication", "deworming", "rabies_vaccine", "combo_vaccine", "skin", "joint", "condition", "outing", "vet_visit", "note",
+      "feeding", "water", "weight", "poop", "pee", "litter_clean", "grooming", "bedding_wash", "medication", "deworming", "rabies_vaccine", "combo_vaccine", "skin", "joint", "condition", "outing", "friend", "vet_visit", "note",
     ]);
   });
 

@@ -14,6 +14,7 @@ import { skinType } from "./skin";
 import { jointType } from "./joint";
 import { conditionType } from "./condition";
 import { outingType } from "./outing";
+import { friendType } from "./friend";
 import { vetVisitType } from "./vetVisit";
 import { noteType } from "./note";
 
@@ -39,6 +40,7 @@ export { CATEGORY_CLASS, CATEGORY_LABEL } from "./types";
   jointType,
   conditionType,
   outingType,
+  friendType,
   vetVisitType,
   noteType,
 ] as RecordTypeDef[]).forEach(registerRecordType);

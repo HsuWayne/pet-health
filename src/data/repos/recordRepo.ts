@@ -54,6 +54,24 @@ export const recordRepo = {
       .filter(alive)
       .first();
   },
+  /** The newest `limit` records of one type across the given pets, newest first. */
+  async listOfType(petIds: string[], type: string, limit: number): Promise<PetRecord[]> {
+    const lists = await Promise.all(
+      petIds.map((petId) =>
+        db.records
+          .where("[petId+type+occurredAt]")
+          .between([petId, type, Dexie.minKey], [petId, type, Dexie.maxKey])
+          .reverse()
+          .filter(alive)
+          .limit(limit)
+          .toArray(),
+      ),
+    );
+    return lists
+      .flat()
+      .sort((a, b) => (a.occurredAt < b.occurredAt ? 1 : a.occurredAt > b.occurredAt ? -1 : 0))
+      .slice(0, limit);
+  },
   /** Exact lookup for todo done-state; soft-deleted rows have no key, the filter is belt and braces. */
   listByOccurrenceKeys(keys: string[]): Promise<PetRecord[]> {
     if (keys.length === 0) return Promise.resolve([]);
