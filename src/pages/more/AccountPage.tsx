@@ -36,6 +36,7 @@ export default function AccountPage() {
   const [deleteOpen, setDeleteOpen] = useState(false);
   const [inviteText, setInviteText] = useState("");
   const [inviteError, setInviteError] = useState<string>();
+  const [passkeyBusy, setPasskeyBusy] = useState(false);
 
   async function createHousehold(name: string) {
     try {
@@ -80,6 +81,7 @@ export default function AccountPage() {
   }
 
   async function passkeySignIn() {
+    setPasskeyBusy(true);
     try {
       await accountStore.signInWithPasskey();
     } catch (err) {
@@ -87,6 +89,8 @@ export default function AccountPage() {
       if (err instanceof ApiError && err.status === 429) toast.error("嘗試次數太多,請一分鐘後再試");
       else if (isOffline(err)) toast.error("無法連線,請檢查連線後再試");
       else toast.error("Face ID 登入失敗,請改用 Google 登入");
+    } finally {
+      setPasskeyBusy(false);
     }
   }
 
@@ -140,7 +144,7 @@ export default function AccountPage() {
                 用 Google 登入
               </Button>
               {passkeySupported() && (
-                <Button variant="outline" className="h-12 w-full rounded-pill text-base" onClick={passkeySignIn}>
+                <Button variant="outline" className="h-12 w-full rounded-pill text-base" disabled={passkeyBusy} onClick={passkeySignIn}>
                   <KeyRound size={18} aria-hidden="true" />
                   用 Face ID / Passkey 登入
                 </Button>

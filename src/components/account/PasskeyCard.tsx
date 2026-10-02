@@ -81,7 +81,7 @@ export function PasskeyCard() {
           ))}
         </ul>
       )}
-      <Button variant="outline" className="h-11 w-full rounded-pill" disabled={busy} onClick={register}>
+      <Button variant="outline" className="h-11 w-full rounded-pill" disabled={busy || loadError} onClick={register}>
         <KeyRound size={16} aria-hidden="true" />
         用 Face ID 登入這台裝置
       </Button>
