@@ -124,6 +124,6 @@ invitePublicRoutes.post("/:token/accept", requireSession, async (c) => {
   const [claimResult] = await db.batch(statements);
   if (claimResult.meta.changes === 0) return c.json({ error: "invite_unusable", status: "used" }, 410);
 
-  const { household } = await loadAccount(db, { ...user, householdId, joinedAt: now });
+  const { household } = await loadAccount(c.env, { ...user, householdId, joinedAt: now });
   return c.json({ household });
 });

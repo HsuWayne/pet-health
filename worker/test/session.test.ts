@@ -21,7 +21,7 @@ describe("sessions", () => {
     const id = await createSession(t.db, "u1");
     const viaCookie = await t.app.request("/api/me", { headers: { Cookie: `session=${id}` } }, t.env);
     expect(viaCookie.status).toBe(200);
-    expect(await viaCookie.json()).toEqual({ user: { id: "u1", email: "a@example.com", displayName: "Amy" }, household: null });
+    expect(await viaCookie.json()).toEqual({ user: { id: "u1", email: "a@example.com", displayName: "Amy", canCreateHousehold: true }, household: null });
     const viaBearer = await t.app.request("/api/me", { headers: { Authorization: `Bearer ${id}` } }, t.env);
     expect(viaBearer.status).toBe(200);
   });

@@ -1,7 +1,7 @@
 import type { Context, MiddlewareHandler } from "hono";
 import { deleteCookie, getCookie, setCookie } from "hono/cookie";
 import { PHOTO_QUOTA_BYTES, type AccountInfo } from "../../src/domain/sync/types";
-import type { AppEnv } from "../env";
+import type { AppEnv, Env } from "../env";
 import { nowIso, randomToken } from "../lib/ids";
 import { photoBytesUsed } from "../photos/usage";
 
@@ -85,8 +85,20 @@ export const requireHousehold: MiddlewareHandler<AppEnv> = async (c, next) => {
   await next();
 };
 
-export async function loadAccount(db: D1Database, user: SessionUser): Promise<AccountInfo> {
-  const base = { user: { id: user.id, email: user.email, displayName: user.displayName } };
+/**
+ * Who may create a household without an invite: the addresses in ADMIN_EMAILS, or everyone when the
+ * whole value is "*". Unset means nobody; an invite is then the only way in.
+ */
+export function canCreateHousehold(env: Pick<Env, "ADMIN_EMAILS">, email: string): boolean {
+  const raw = (env.ADMIN_EMAILS ?? "").trim();
+  if (raw === "*") return true;
+  const allowed = raw.split(",").map((s) => s.trim().toLowerCase()).filter(Boolean);
+  return allowed.includes(email.trim().toLowerCase());
+}
+
+export async function loadAccount(env: Pick<Env, "DB" | "ADMIN_EMAILS">, user: SessionUser): Promise<AccountInfo> {
+  const db = env.DB;
+  const base = { user: { id: user.id, email: user.email, displayName: user.displayName, canCreateHousehold: canCreateHousehold(env, user.email) } };
   if (!user.householdId || !user.joinedAt) return { ...base, household: null };
   const h = await db.prepare("SELECT id, name, ics_token FROM households WHERE id = ?").bind(user.householdId).first<{ id: string; name: string; ics_token: string }>();
   if (!h) return { ...base, household: null };

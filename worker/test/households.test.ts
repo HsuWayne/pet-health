@@ -122,3 +122,67 @@ describe("households", () => {
     expect(row?.deleted_at).toEqual(expect.any(String));
   });
 });
+
+describe("household creation policy", () => {
+  let t: TestEnv;
+  beforeAll(async () => {
+    t = await createTestEnv();
+    await seedUser(t.db, { id: "boss", email: "Boss@Example.com" });
+    for (const id of ["g1", "g2", "g3", "g4"]) await seedUser(t.db, { id });
+  });
+  afterAll(() => t.dispose());
+
+  const headers = (id: string) => signedInHeaders(t.db, id);
+  const create = async (id: string) => t.app.request("/api/households", { method: "POST", headers: { ...(await headers(id)), "content-type": "application/json" }, body: JSON.stringify({ name: "家" }) }, t.env);
+  const mayCreate = async (id: string) => ((await (await t.app.request("/api/me", { headers: await headers(id) }, t.env)).json()) as { user: { canCreateHousehold: boolean } }).user.canCreateHousehold;
+
+  it("refuses a signed-in user who is not on the list and says so in /api/me", async () => {
+    t.env.ADMIN_EMAILS = "boss@example.com";
+    expect(await mayCreate("g1")).toBe(false);
+    const res = await create("g1");
+    expect(res.status).toBe(403);
+    expect(await json(res)).toEqual({ error: "invite_required" });
+  });
+
+  it("nobody may create while the list is unset, empty or only separators", async () => {
+    for (const value of [undefined, "", " , ,"]) {
+      t.env.ADMIN_EMAILS = value;
+      expect(await mayCreate("g1")).toBe(false);
+      expect((await create("g1")).status).toBe(403);
+    }
+  });
+
+  it("a wildcard mixed with addresses is not a wildcard", async () => {
+    t.env.ADMIN_EMAILS = "*,boss@example.com";
+    expect(await mayCreate("g1")).toBe(false);
+    expect((await create("g1")).status).toBe(403);
+  });
+
+  it("matches the list ignoring case, blanks and empty entries", async () => {
+    t.env.ADMIN_EMAILS = " someone@example.com, ,BOSS@example.COM ,";
+    expect(await mayCreate("boss")).toBe(true);
+    expect((await create("boss")).status).toBe(201);
+  });
+
+  it("already being in a household still answers 409 first", async () => {
+    t.env.ADMIN_EMAILS = "";
+    const res = await create("boss");
+    expect(res.status).toBe(409);
+    expect(await json(res)).toEqual({ error: "already_in_household" });
+  });
+
+  it("a new-household invite lets a user who is not on the list create one", async () => {
+    t.env.ADMIN_EMAILS = "boss@example.com";
+    const invite = await t.app.request("/api/households/invites", { method: "POST", headers: { ...(await headers("boss")), "content-type": "application/json" }, body: JSON.stringify({ mode: "new" }) }, t.env);
+    const { token } = (await invite.json()) as { token: string };
+    const res = await t.app.request(`/api/invites/${token}/accept`, { method: "POST", headers: { ...(await headers("g2")), "content-type": "application/json" }, body: JSON.stringify({ name: "朋友家" }) }, t.env);
+    expect(res.status).toBe(200);
+    expect(((await res.json()) as { household: { name: string } }).household.name).toBe("朋友家");
+  });
+
+  it("a lone asterisk opens creation to everyone", async () => {
+    t.env.ADMIN_EMAILS = " * ";
+    expect(await mayCreate("g3")).toBe(true);
+    expect((await create("g3")).status).toBe(201);
+  });
+});

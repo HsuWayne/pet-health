@@ -1,5 +1,5 @@
 import { Hono } from "hono";
-import { requireHousehold, requireSession } from "../auth/session";
+import { canCreateHousehold, requireHousehold, requireSession } from "../auth/session";
 import type { AppEnv } from "../env";
 import { nowIso, randomToken } from "../lib/ids";
 import { inviteManageRoutes } from "./invites";
@@ -16,6 +16,7 @@ householdRoutes.use("*", requireSession);
 householdRoutes.post("/", async (c) => {
   const user = c.get("user");
   if (user.householdId) return c.json({ error: "already_in_household" }, 409);
+  if (!canCreateHousehold(c.env, user.email)) return c.json({ error: "invite_required" }, 403);
   const body = (await c.req.json().catch(() => ({}))) as { name?: unknown };
   const name = cleanName(body.name);
   if (!name) return c.json({ error: "bad_request", message: "name" }, 400);

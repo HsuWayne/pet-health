@@ -21,7 +21,7 @@ export function createApp(): App {
   app.get("/api/health", (c) => c.json({ ok: true }));
   app.use("/api/auth/*", authRateLimit);
   app.use("/api/invites/*", authRateLimit);
-  app.get("/api/me", requireSession, async (c) => c.json(await loadAccount(c.env.DB, c.get("user"))));
+  app.get("/api/me", requireSession, async (c) => c.json(await loadAccount(c.env, c.get("user"))));
   app.delete("/api/me", requireSession, deleteAccount);
   app.route("/api/households", householdRoutes);
   app.route("/api/invites", invitePublicRoutes);

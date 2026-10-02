@@ -178,7 +178,7 @@ passkeyAuthRoutes.post("/verify", async (c) => {
   await c.env.DB.prepare("UPDATE passkeys SET counter = ?, last_used_at = ? WHERE credential_id = ?").bind(newCounter, nowIso(), row.credential_id).run();
   const sessionId = await createSession(c.env.DB, row.id);
   setSessionCookie(c, sessionId);
-  return c.json(await loadAccount(c.env.DB, { id: row.id, email: row.email, displayName: row.display_name, householdId: row.household_id, joinedAt: row.joined_at, sessionId }));
+  return c.json(await loadAccount(c.env, { id: row.id, email: row.email, displayName: row.display_name, householdId: row.household_id, joinedAt: row.joined_at, sessionId }));
 });
 
 /** Daily cron: challenges nobody came back for. */
