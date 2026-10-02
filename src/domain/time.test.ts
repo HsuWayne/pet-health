@@ -6,10 +6,12 @@ import {
   fromDayKey,
   fromLocalInputValue,
   isSameLocalDay,
+  monthRangeIso,
   msUntilNextMidnight,
   nowIso,
   timeKey,
   timeLabel,
+  yearRangeIso,
   toLocalInputValue,
 } from "@/domain/time";
 
@@ -73,5 +75,17 @@ describe("time", () => {
     expect(msUntilNextMidnight(new Date(2026, 8, 23, 23, 59, 30))).toBe(30_000);
     expect(msUntilNextMidnight(new Date(2026, 8, 23, 0, 0, 0))).toBe(86_400_000);
     expect(msUntilNextMidnight(new Date(2026, 8, 23, 23, 59, 59, 900))).toBe(1000);
+  });
+});
+
+describe("monthRangeIso / yearRangeIso", () => {
+  it("covers the local month from its first millisecond to its last", () => {
+    expect(monthRangeIso(2026, 10)).toEqual({ from: new Date(2026, 9, 1).toISOString(), to: new Date(2026, 9, 31, 23, 59, 59, 999).toISOString() });
+    expect(monthRangeIso(2026, 2).to).toBe(new Date(2026, 1, 28, 23, 59, 59, 999).toISOString());
+    expect(monthRangeIso(2028, 2).to).toBe(new Date(2028, 1, 29, 23, 59, 59, 999).toISOString());
+    expect(monthRangeIso(2026, 12)).toEqual({ from: new Date(2026, 11, 1).toISOString(), to: new Date(2026, 11, 31, 23, 59, 59, 999).toISOString() });
+  });
+  it("covers the local year", () => {
+    expect(yearRangeIso(2026)).toEqual({ from: new Date(2026, 0, 1).toISOString(), to: new Date(2026, 11, 31, 23, 59, 59, 999).toISOString() });
   });
 });

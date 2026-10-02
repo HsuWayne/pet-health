@@ -10,7 +10,7 @@ const schema = z.object({
   clinic: z.string().trim().min(1, "請填醫院").max(60, "最多 60 字"),
   reason: z.string().trim().min(1, "請填原因").max(120, "最多 120 字"),
   diagnosis: z.string().trim().max(300, "最多 300 字").optional(),
-  // M4 will derive an expense from cost; M1 only stores it.
+  // The expense tab derives a medical expense from cost at read time (src/domain/expense/).
   cost: z.int({ error: "請填整數金額" }).min(0, "不可為負").optional(),
 });
 export type VetVisitPayload = z.infer<typeof schema>;

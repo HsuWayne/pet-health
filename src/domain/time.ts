@@ -45,6 +45,17 @@ export function dayRangeIso(key: string): { from: string; to: string } {
   return { from: start.toISOString(), to: end.toISOString() };
 }
 
+/** month is 1-12. Local calendar month, first to last millisecond. */
+export function monthRangeIso(year: number, month: number): { from: string; to: string } {
+  const start = new Date(year, month - 1, 1);
+  const end = new Date(year, month, 0, 23, 59, 59, 999);
+  return { from: start.toISOString(), to: end.toISOString() };
+}
+
+export function yearRangeIso(year: number): { from: string; to: string } {
+  return { from: new Date(year, 0, 1).toISOString(), to: new Date(year, 11, 31, 23, 59, 59, 999).toISOString() };
+}
+
 /** "45 分鐘" / "1 小時 20 分" / "1 小時"; empty string when end is not after start. */
 export function durationText(startIso: string, endIso: string): string {
   const minutes = Math.round((new Date(endIso).getTime() - new Date(startIso).getTime()) / 60_000);

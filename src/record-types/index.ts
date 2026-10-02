@@ -16,6 +16,7 @@ import { conditionType } from "./condition";
 import { outingType } from "./outing";
 import { friendType } from "./friend";
 import { vetVisitType } from "./vetVisit";
+import { expenseType } from "./expense";
 import { noteType } from "./note";
 
 export { getRecordType, listRecordTypes, payloadSchemasByCode } from "./registry";
@@ -42,5 +43,6 @@ export { CATEGORY_CLASS, CATEGORY_LABEL } from "./types";
   outingType,
   friendType,
   vetVisitType,
+  expenseType,
   noteType,
 ] as RecordTypeDef[]).forEach(registerRecordType);
