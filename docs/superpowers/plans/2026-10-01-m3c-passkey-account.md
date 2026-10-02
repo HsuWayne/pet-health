@@ -3010,3 +3010,20 @@ git commit -m "docs: M3-C acceptance results"
 - G5 Safari 可用的 Passkey 在主畫面可用:通過(主畫面 App 內 `auth/passkey/verify` 200,CPU 12 ms,outcome ok)。
 - 未驗證:在 iPhone Safari 分頁內從零註冊(主畫面 App 內已驗證;Safari 分頁只驗了登入)。
 - Task 9 Step 1 要做的部分:無。
+
+### 各 task 的 commit 與測試數量
+
+| Task | commit | 測試 | 與計畫不同之處 |
+|---|---|---|---|
+| 1 依賴、共用型別、migration 0004、env、harness | `f9a6022` | unit 368 | 無 |
+| 2 速率限制 middleware | `494059b` | unit 374 | 無 |
+| 3 Passkey 註冊與管理路由 | `f3bd2f7` | unit 386 | `@simplewebauthn/server` 14.0.3 沒有匯出 `AuthenticatorTransportFuture`,改用 `AuthenticatorTransport`;`userID` 包成 `new Uint8Array(...)`;測試內對 `res.json()` 加型別轉換 |
+| 4 Passkey 登入路由與 `sweepChallenges` | `cee6fdc` | unit 398 | 測試內對 `res.json()` 加型別轉換 |
+| 5 客戶端 Passkey(platform 層、`signInWithPasskey`、`PasskeyCard`、登入按鈕) | `9d9a7ea` | unit 409、e2e 33 | 無 |
+| 6 實測關卡 | `7154c15`、`56a172f`(結果見上節) | | |
+| 7 登出所有裝置、刪除帳號、`householdTeardown` | `a1b36ef` | unit 415 | 無 |
+| 8 建家庭政策 | `04f3559` | unit 422 | 無 |
+| 9 帳號頁 UI | `2caf23f` | unit 426、e2e 38 | Step 1 略過(G4、G5 通過,沒有要補的部分) |
+
+- `DELETE ... RETURNING` 在 D1 上照計畫寫法可用(`takeChallenge` 使用),不需要退路。
+- 實際採用的套件:`@simplewebauthn/server` 14.0.3(Worker)與 `@simplewebauthn/browser` 14.0.0(客戶端),不用 `nodejs_compat`。

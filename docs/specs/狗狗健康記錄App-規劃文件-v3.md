@@ -510,9 +510,11 @@ pet-health-backup-2026-09-17.zip
 
 驗收:另一台裝置的時間軸與寵物頭像看得到照片;桌面新增帶照片的紀錄 30 秒內出現在 iPhone;刪掉紀錄後隔天用量下降;清空本機後照片在顯示時回來;兩支裝置同時打勾同一待辦只留一筆。
 
-#### M3-C Passkey 與帳號管理(另寫 spec)
+#### M3-C Passkey 與帳號管理(2026-10-01)
 
-Passkey / Face ID(含 WebAuthn 套件在 Workers 上的實測,主畫面 Web App 內 Passkey 註冊與 Face ID 登入是否可用);登出所有裝置;刪除帳號 `DELETE /api/me`(Apple 5.1.1(v));登入路由速率限制;是否改成只有受邀者才能建立家庭。
+設計文件 `docs/superpowers/specs/2026-10-01-m3c-passkey-account-design.md`。範圍:Passkey / Face ID 註冊、登入與清單管理(SimpleWebAuthn,challenge 存 D1 且單次使用);登出所有裝置;刪除帳號 `DELETE /api/me`(最後一名成員時一併刪除家庭,Apple 5.1.1(v));登入與邀請路由速率限制(Workers `ratelimits` 綁定,每 IP 每 60 秒 20 次);建家庭政策(邀請 + `ADMIN_EMAILS`,設成 `*` 即開放)。
+
+驗收:iPhone 註冊 Passkey 後能用 Face ID 登入;清單可刪除單把;登出所有裝置後另一台跳「登入已過期」;連續打登入路由會被限流。非管理者建家庭與刪除帳號兩項等第二個 Google 帳號再驗。
 
 ### M4 報告與記帳(約 2 週)
 
@@ -723,7 +725,8 @@ shared/             前後端共用型別:SyncRow、PushRequest、PullResponse�
 | members | household_id, user_id, joined_at | 主鍵 (household_id, user_id) |
 | invites | token(unique), household_id?, created_by, expires_at, used_by?, used_at | `household_id` 有值 = 邀請加入該家庭;為空 = 邀請對方建立自己的家庭。7 天有效、一次性 |
 | sessions | id, user_id, expires_at, created_at, last_seen_at | 可列出與撤銷(登出所有裝置) |
-| passkeys | credential_id(unique), user_id, public_key, counter, transports, created_at, last_used_at | 一個使用者可有多個 Passkey(多台裝置) |
+| passkeys | credential_id(unique), user_id, public_key, counter, transports, label, created_at, last_used_at | 一個使用者可有多個 Passkey(多台裝置) |
+| webauthn_challenges | id, challenge, user_id, expires_at | 5 分鐘到期,驗證時即刪 |
 | sync_rows | household_id, table_name, id, rev, updated_at, deleted_at?, data(JSON) | **所有客戶端資料的通用儲存**;主鍵 (household_id, table_name, id);索引 (household_id, rev) |
 | sync_unique | household_id, key, table_name, id | 伺服器端唯一鍵(目前只有 records 的 `occurrenceKey`),用來去重 |
 | push_subscriptions | user_id, endpoint(unique), p256dh, auth, created_at | M6 |
@@ -733,7 +736,7 @@ shared/             前後端共用型別:SyncRow、PushRequest、PullResponse�
 **M3-A 實際建表**(`worker/migrations/0001_init.sql`)與上表的差異:
 
 - 不建 `members` 表:一人一家庭,以 `users.household_id` + `users.joined_at` 取代。
-- `households` 加 `last_rev`(家庭內 `rev` 計數)與 `ics_token`(固定訂閱網址代碼,unique,第 7.2 章);`passkeys`、`push_subscriptions` 等到 M3-C / M6 再加 migration。
+- `households` 加 `last_rev`(家庭內 `rev` 計數)與 `ics_token`(固定訂閱網址代碼,unique,第 7.2 章);`push_subscriptions` 等到 M6 再加 migration;`passkeys`、`webauthn_challenges` 於 M3-C 的 `0004_passkeys.sql` 建立。
 - `invites` 加 `revoked_at`(撤銷時間)。`household_id` 為空的邀請(建立新家庭)以 `created_by` 歸屬:列出、撤銷邀請與刪除家庭時以 `household_id = ? OR (household_id IS NULL AND created_by = ?)` 限定範圍。
 - **M3-B(`0002_photos.sql`)**:`photos`(household_id, id, byte_size, width, height, created_at, uploaded_at, deleted_at?;主鍵 (household_id, id))存照片 metadata 與配額;bytes 在 Workers KV(key `photo/<household_id>/<id>`)。`households` 不加 `photo_bytes_used`,用量以 `SUM(byte_size)` 即時算。
 
@@ -753,14 +756,16 @@ Google Cloud 端只需建一個 OAuth Client(Web 類型),填入 Worker 網址的
 - 只能在**已登入**狀態下註冊:「更多 → 帳號 → 用 Face ID 登入這台裝置」。前端呼叫 `navigator.credentials.create`,Worker 驗證後存 passkeys 列。
 - 登入頁多一顆「用 Face ID 登入」:前端 `navigator.credentials.get`(discoverable credential,不用先輸入 Email),Worker 驗簽章與 counter 後發 session。
 - RP ID 綁 Worker 網域;換網域時所有 Passkey 失效,需重新註冊(Google 登入不受影響)。
-- 伺服器端驗證用純 JS 的 WebAuthn 套件(例如 SimpleWebAuthn 的 server 套件),M3 第一週確認其在 Workers 執行環境可用;不可用則以 WebCrypto 自行驗證 ES256 簽章(只支援 ES256 即可,iPhone 與 Android 都用它)。
+- 伺服器端驗證採 `@simplewebauthn/server` 14.0.3(Worker)與 `@simplewebauthn/browser` 14.0.0(客戶端),不需要 `nodejs_compat`;實測 `register/verify` CPU 最大 10 ms、`auth/passkey/verify` 最大 7 ms(桌面 Chrome),iPhone 登入驗證一次 12 ms,outcome 全為 ok、無 `exceededCpu`(G2)。
+- challenge 存 D1 `webauthn_challenges`,id 放 `wa_challenge` cookie,單次使用。
 - Passkey 遺失不影響帳號:Google 登入後刪掉舊 Passkey、註冊新的。
 
 **Session**
 
 - session id 為 32 bytes 隨機值,cookie 只存 id;伺服器查 sessions 表。
 - 每次請求更新 `last_seen_at`;超過 30 天未用即失效。
-- 「登出所有裝置」刪除該使用者所有 sessions 列(M3-B);M3-A 只有「登出這台裝置」(`POST /api/auth/logout`),登出過程中的 401 不顯示「登入已過期」提示。
+- 「登出所有裝置」刪除該使用者所有 sessions 列(M3-C,`POST /api/auth/logout-all`,包含這一台);M3-A 只有「登出這台裝置」(`POST /api/auth/logout`),登出過程中的 401 不顯示「登入已過期」提示。
+- 刪除帳號 `DELETE /api/me`:刪除使用者的 Passkey、session、邀請與 `users` 列;最後一名成員時一併刪除家庭。
 
 ### 16.5 邀請制家庭
 
@@ -781,6 +786,7 @@ Google 登入成功
 - 連結格式 `https://<worker 網址>/join/<token>`,token 為 32 bytes 隨機值,7 天有效、一次性、可撤銷。
 - 對方開連結:未登入 → 先 Google 登入,登入後 token 仍保存在 sessionStorage 續走;已登入且已有家庭 → 提示「你已在某家庭,需先離開才能加入」。
 - 邀請者可在成員列表看到「待接受的邀請」與撤銷。
+- 建立家庭:只有 `ADMIN_EMAILS`(Worker secret,逗號分隔)名單內的人能直接 `POST /api/households`;其他人須經『建立新家庭』邀請。整個值為 `*` 時不限制。
 
 **成員管理**
 
@@ -839,7 +845,7 @@ Google 登入成功
 
 - 邀請制是第一道門;邀請 token 7 天一次性。
 - 照片存 Workers KV(免費 1 GB / 帳號,不綁卡);每家庭配額常數 300 MB(`PHOTO_QUOTA_BYTES`),家庭頁顯示用量;換 R2 後調回 1 GB。文字資料不設上限(D1 5 GB 對紀錄而言極大)。
-- 登入相關路由(`/api/auth/*`、`/join/*`)以 Workers 的 Rate Limiting 綁定或 KV 計數限制每 IP 每分鐘次數。
+- `/api/auth/*` 與 `/api/invites/*` 以 Workers Rate Limiting 綁定 `AUTH_LIMITER` 限制每 IP 每 60 秒 20 次(每機房各自計數,非精確;實測偏寬容,60 次同時請求仍有 54 次通過)。
 - Worker 以 `console.log` 記錄每日請求數,超過免費額度 8 成時在你自己的 App 首頁顯示提示(只有建立第一個家庭的帳號看得到)。
 
 ### 16.8 隱私說明頁
@@ -848,7 +854,7 @@ App 內「更多 → 關於與隱私」一頁,邀請連結頁也連過去,內容
 
 - 這是個人專案,由 [你的名字] 維護,盡力但不保證永遠可用。
 - 資料存在哪(Cloudflare,亞太節點)、誰看得到(只有同一家庭的成員與維護者本人在除錯時)、用什麼登入(Google,只取 Email 與名稱)。
-- 怎麼把資料帶走(備份匯出)、怎麼刪除(離開家庭 / 刪除家庭)。
+- 怎麼把資料帶走(備份匯出)、怎麼刪除(離開家庭 / 刪除家庭 / 刪除帳號)。
 - 建議每個家庭定期匯出備份。
 
 ### 16.9 M3 第一週實測清單
@@ -856,7 +862,7 @@ App 內「更多 → 關於與隱私」一頁,邀請連結頁也連過去,內容
 結果會決定後續是否調整登入方案,所以放在最前面:
 
 1. iOS 主畫面 Web App 內按「Google 登入」→ 跳到 Google → 登入 → 能否回到主畫面 App 且 cookie 有效。
-2. 主畫面 Web App 內 Passkey 註冊(`navigator.credentials.create`)與 Face ID 登入是否可用;Safari 分頁內與主畫面內各測一次。
-3. WebAuthn 驗證套件在 `wrangler dev` 與正式 Worker 上是否可用。
+2. 主畫面 Web App 內 Passkey 註冊(`navigator.credentials.create`)與 Face ID 登入是否可用;Safari 分頁內與主畫面內各測一次。(M3-C 實測:G4 使用者判定通過,主畫面 App 內登入成功,App 內從零註冊未完成;G5 通過,Safari 可用的 Passkey 在主畫面可用;G3 iPhone Safari 登入通過,Safari 分頁內從零註冊未實測。)
+3. WebAuthn 驗證套件在 `wrangler dev` 與正式 Worker 上是否可用。(M3-C 實測:G2 通過,`@simplewebauthn/server` 在正式 Worker 可用,CPU 最大 10 ms,無 `exceededCpu`。)
 4. R2 經 Worker 回傳 300 KB 照片的延遲是否可接受(目標 1 秒內)。
 5. D1 單一 batch 寫入 500 列是否在 10 ms CPU 內完成;不行就把 push 上限降到 100 列。
