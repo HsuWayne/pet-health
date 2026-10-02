@@ -22,6 +22,8 @@ export function lastDaysRange(todayKey: string, days: number): IsoRange {
 export function customRange(fromKey: string, toKey: string): IsoRange | { error: RangeError } {
   const start = fromDayKey(fromKey);
   const end = fromDayKey(toKey);
+  // A date input accepts typed years the Date type cannot hold; treat those like a wrong order.
+  if (Number.isNaN(start.getTime()) || Number.isNaN(end.getTime())) return { error: "order" };
   if (start.getTime() > end.getTime()) return { error: "order" };
   // Rounded: a DST change makes a local day 23 or 25 hours long.
   const days = Math.round((end.getTime() - start.getTime()) / 86_400_000) + 1;

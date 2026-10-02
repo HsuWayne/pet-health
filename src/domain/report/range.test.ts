@@ -30,6 +30,10 @@ describe("customRange", () => {
   it("rejects a start after the end", () => {
     expect(customRange("2026-09-02", "2026-09-01")).toEqual({ error: "order" });
   });
+  it("rejects a date the calendar cannot hold instead of throwing", () => {
+    expect(customRange("275760-12-31", "2026-10-02")).toEqual({ error: "order" });
+    expect(customRange("2026-10-02", "275760-12-31")).toEqual({ error: "order" });
+  });
   it("allows 366 days and rejects 367", () => {
     expect(customRange("2025-10-02", "2026-10-02")).not.toHaveProperty("error");
     expect(customRange("2025-10-01", "2026-10-02")).toEqual({ error: "tooLong" });
