@@ -1877,7 +1877,7 @@ Expected 與處理:
 - G1 `ratelimits` 綁定:<通過 / 不通過>;25 次請求得到 <n> 個 200、<m> 個 429。
 - G2 CPU 上限:<通過 / 不通過>;tail 共 <n> 筆 verify,outcome 全為 ok。
 - G3 iPhone Safari:<通過 / 不通過>。
-- G4 iPhone 主畫面 App 內註冊與登入:通過。第一次按註冊時 App 顯示「這台裝置已經註冊過」(同步過來的桌面 Passkey 造成,屬正常行為);刪掉兩把 `Windows` 的 Passkey 後,在主畫面 App 內從零註冊成功(`register/verify` 201,CPU 3 ms),登出後用它登入成功(`auth/passkey/verify` 200,CPU 9 ms);D1 只剩一把,label `iPhone`。
+- G4 iPhone 主畫面 App 內註冊與登入:<通過 / 不通過>。
 - G5 Safari 註冊的 Passkey 在主畫面可用:<通過 / 不通過>。
 - Task 9 Step 1 要做的部分:<無 / G4 / G5 / G4 與 G5>。
 ```
@@ -3006,7 +3006,7 @@ git commit -m "docs: M3-C acceptance results"
 - G1 `ratelimits` 綁定:通過(免費方案可部署,綁定列為 `AUTH_LIMITER (20 requests/60s)`),但限流是寬鬆的。25 次循序請求得到 25 個 200、0 個 429;60 次同時送出得到 54 個 200、6 個 429;緊接著 10 次循序得到 6 個 200、4 個 429。綁定是最終一致、偏寬容的計數,擋得住洪水式請求,不是精確的每分鐘 20 次。列為已接受的限制;精確計數的退路仍是 D1 計數表。
 - G2 CPU 上限:通過。桌面 Chrome 的 tail 共 4 筆 `register/verify`(CPU 最大 10 ms)與 5 筆 `auth/passkey/verify`(最大 7 ms),outcome 全為 ok,沒有例外。註冊只做了 2 至 3 輪(Windows 端刪除憑證麻煩),登入做滿 5 次。
 - G3 iPhone Safari:登入通過。註冊沒有完成:tail 只有 `register/options`,沒有 `register/verify`,D1 裡也沒有 iPhone 建立的 Passkey;iPhone 登入用的是桌面 Chrome 註冊、經密碼管理員同步過來的那一把(label `Windows`,transports `hybrid`、`internal`)。
-- G4 iPhone 主畫面 App 內註冊與登入:使用者判定通過。登入實測成功;App 內註冊沒有完成(同上,帳號已有同步過來的 Passkey,手機沒有別的註冊方式)。
+- G4 iPhone 主畫面 App 內註冊與登入:通過。第一次按註冊時 App 顯示「這台裝置已經註冊過」(同步過來的桌面 Passkey 造成,屬正常行為);刪掉兩把 `Windows` 的 Passkey 後,在主畫面 App 內從零註冊成功(`register/verify` 201,CPU 3 ms),登出後用它登入成功(`auth/passkey/verify` 200,CPU 9 ms);D1 只剩一把,label `iPhone`。
 - G5 Safari 可用的 Passkey 在主畫面可用:通過(主畫面 App 內 `auth/passkey/verify` 200,CPU 12 ms,outcome ok)。
 - 未驗證:在 iPhone Safari 分頁內從零註冊(主畫面 App 內已驗證;Safari 分頁只驗了登入)。
 - Task 9 Step 1 要做的部分:無。

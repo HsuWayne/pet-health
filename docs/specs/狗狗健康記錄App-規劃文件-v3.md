@@ -862,7 +862,7 @@ App 內「更多 → 關於與隱私」一頁,邀請連結頁也連過去,內容
 結果會決定後續是否調整登入方案,所以放在最前面:
 
 1. iOS 主畫面 Web App 內按「Google 登入」→ 跳到 Google → 登入 → 能否回到主畫面 App 且 cookie 有效。
-2. 主畫面 Web App 內 Passkey 註冊(`navigator.credentials.create`)與 Face ID 登入是否可用;Safari 分頁內與主畫面內各測一次。(M3-C 實測:G4 使用者判定通過,主畫面 App 內登入成功,App 內從零註冊未完成;G5 通過,Safari 可用的 Passkey 在主畫面可用;G3 iPhone Safari 登入通過,Safari 分頁內從零註冊未實測。)
+2. 主畫面 Web App 內 Passkey 註冊(`navigator.credentials.create`)與 Face ID 登入是否可用;Safari 分頁內與主畫面內各測一次。(M3-C 實測:G4 通過,主畫面 App 內從零註冊與登入都成功;G5 通過,Safari 可用的 Passkey 在主畫面可用;G3 iPhone Safari 登入通過,Safari 分頁內從零註冊未實測。)
 3. WebAuthn 驗證套件在 `wrangler dev` 與正式 Worker 上是否可用。(M3-C 實測:G2 通過,`@simplewebauthn/server` 在正式 Worker 可用,CPU 最大 10 ms,無 `exceededCpu`。)
 4. R2 經 Worker 回傳 300 KB 照片的延遲是否可接受(目標 1 秒內)。
 5. D1 單一 batch 寫入 500 列是否在 10 ms CPU 內完成;不行就把 push 上限降到 100 列。
