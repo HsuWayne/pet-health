@@ -229,3 +229,23 @@ test("a record type without a suggested reminder saves with the plain toast", as
   await expect(page.getByText("已記錄", { exact: true })).toBeVisible();
   await expect(page.getByRole("button", { name: "建立提醒" })).toHaveCount(0);
 });
+
+test("switching the offered deworming reminder to every 3 months moves the first reminder three months out", async ({ page }) => {
+  await createPet(page, "小黑");
+  await page.goto("/");
+  await page.getByRole("button", { name: "新增紀錄" }).click();
+  await page.getByRole("button", { name: "驅蟲", exact: true }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "儲存" }).click();
+  await page.getByRole("button", { name: "建立提醒" }).click();
+
+  await page.getByRole("radio", { name: "每 N 天/週/月" }).click();
+  await page.getByLabel("每幾").fill("3");
+  await page.getByRole("radio", { name: "個月" }).click();
+  const now = new Date();
+  const first = new Date(now.getFullYear(), now.getMonth() + 3, now.getDate());
+  if (first.getMonth() !== (now.getMonth() + 3) % 12) first.setDate(0); // clamp to the month end
+  const expected = `${first.getFullYear()}-${String(first.getMonth() + 1).padStart(2, "0")}-${String(first.getDate()).padStart(2, "0")}`;
+  await expect(page.getByLabel("起始日")).toHaveValue(expected);
+  await page.getByRole("button", { name: "儲存" }).click();
+  await expect(page.getByText(`驅蟲 · 每 3 個月 ${first.getDate()} 日 09:00`)).toBeVisible();
+});

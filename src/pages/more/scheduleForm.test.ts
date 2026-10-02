@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Schedule } from "@/data/types";
-import { EMPTY_SCHEDULE_FORM, type ScheduleFormValues, scheduleFormSchema, suggestedScheduleForm, toFormValues, toNewSchedule, toSchedulePatch } from "./scheduleForm";
+import { EMPTY_SCHEDULE_FORM, type ScheduleFormValues, scheduleFormSchema, suggestedScheduleForm, suggestedStartDate, toFormValues, toNewSchedule, toSchedulePatch } from "./scheduleForm";
 
 const base: ScheduleFormValues = { ...EMPTY_SCHEDULE_FORM, petId: "p1", recordType: "medication", title: " 心絲蟲藥 ", startDate: "2026-09-23" };
 const messages = (v: unknown) => {
@@ -142,5 +142,25 @@ describe("suggestedScheduleForm", () => {
     expect(suggestedScheduleForm({ ...input, repeat: "monthly", from: "" })).toBeNull();
     expect(suggestedScheduleForm({ ...input, repeat: "monthly", from: "abc" })).toBeNull();
     expect(suggestedScheduleForm({ ...input, repeat: "yearly", from: "2026-02-31" })).toBeNull();
+  });
+});
+
+describe("suggestedStartDate", () => {
+  it("puts the first reminder one period after the record", () => {
+    expect(suggestedStartDate("2026-10-02", { kind: "monthly", everyUnit: "day", everyN: 30 })).toBe("2026-10-03");
+    expect(suggestedStartDate("2026-10-02", { kind: "interval", everyUnit: "month", everyN: 3 })).toBe("2027-01-02");
+    expect(suggestedStartDate("2026-11-30", { kind: "interval", everyUnit: "month", everyN: 3 })).toBe("2027-02-28");
+    expect(suggestedStartDate("2026-10-02", { kind: "interval", everyUnit: "week", everyN: 2 })).toBe("2026-10-16");
+    expect(suggestedStartDate("2026-10-02", { kind: "interval", everyUnit: "day", everyN: 10 })).toBe("2026-10-12");
+    expect(suggestedStartDate("2026-10-02", { kind: "yearly", everyUnit: "day", everyN: 30 })).toBe("2027-10-02");
+    expect(suggestedStartDate("2026-10-02", { kind: "daily", everyUnit: "day", everyN: 30 })).toBe("2026-10-03");
+  });
+
+  it("a monthly suggestion switched to every 3 months first fires three months after the record, on the same day", () => {
+    const v = suggestedScheduleForm({ petId: "p1", recordType: "deworming", title: "驅蟲", repeat: "monthly", from: "2026-10-02" })!;
+    const switched = { ...v, kind: "interval" as const, everyUnit: "month" as const, everyN: 3 };
+    const s = toNewSchedule({ ...switched, startDate: suggestedStartDate("2026-10-02", switched) });
+    expect(s.startDate).toBe("2027-01-02");
+    expect(s.rule).toEqual({ kind: "monthly", dayOfMonth: 2, time: "09:00", everyMonths: 3 });
   });
 });

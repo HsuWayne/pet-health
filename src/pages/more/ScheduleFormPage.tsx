@@ -32,6 +32,7 @@ import {
   type ScheduleFormValues,
   scheduleFormSchema,
   suggestedScheduleForm,
+  suggestedStartDate,
   toFormValues,
   toNewSchedule,
   toSchedulePatch,
@@ -90,6 +91,8 @@ function ScheduleFormBody({ scheduleId }: { scheduleId: string | undefined }) {
   const [templateError, setTemplateError] = useState<string>();
   const [showAllTypes, setShowAllTypes] = useState(false);
   const [deleteOpen, setDeleteOpen] = useState(false);
+  /** The record's day when this form was opened from the reminder prompt. */
+  const [suggestedFrom, setSuggestedFrom] = useState<string>();
   const loadedRef = useRef(false);
 
   useEffect(() => {
@@ -111,9 +114,19 @@ function ScheduleFormBody({ scheduleId }: { scheduleId: string | undefined }) {
         ? suggestedScheduleForm({ petId: suggestedPet.id, recordType: suggestedDef.code, title: suggestedDef.label, repeat: suggestedDef.suggestSchedule, from: params.get("from") ?? "" })
         : null;
     form.reset(suggested ?? { ...EMPTY_SCHEDULE_FORM, petId: currentPet?.id ?? pets[0]?.id ?? "", startDate: dayKey(new Date()) });
+    if (suggested) setSuggestedFrom(params.get("from") ?? undefined);
   }, [isEdit, schedule, petsLoading, currentPet, pets, form, params]);
 
   const values = form.watch();
+
+  // A prefilled reminder keeps its first date one period after the record while the user
+  // changes the repeat, until they pick a start date themselves.
+  useEffect(() => {
+    if (!suggestedFrom || form.formState.dirtyFields.startDate) return;
+    if (!Number.isInteger(values.everyN) || values.everyN < 1) return;
+    const next = suggestedStartDate(suggestedFrom, { kind: values.kind, everyUnit: values.everyUnit, everyN: values.everyN });
+    if (next !== form.getValues("startDate")) form.setValue("startDate", next);
+  }, [suggestedFrom, values.kind, values.everyUnit, values.everyN, form]);
   const pet = pets.find((p) => p.id === values.petId);
   const species: Species = pet?.species ?? "dog";
   const def = getRecordType(values.recordType);

@@ -1,4 +1,4 @@
-import { addDays, addYears } from "date-fns";
+import { addDays, addMonths, addYears } from "date-fns";
 import { z } from "zod";
 import type { NewSchedule, Schedule, ScheduleRule, Weekday } from "@/data/types";
 import { dayKey, fromDayKey } from "@/domain/time";
@@ -130,6 +130,21 @@ export function toFormValues(s: Schedule): ScheduleFormValues {
 }
 
 /**
+ * Start date for a reminder created from a record made on `from`: one period later, so the first
+ * reminder is the next time the thing is due. Kinds that carry their own day (daily, weekly,
+ * monthly, once) start the day after the record.
+ */
+export function suggestedStartDate(from: string, v: Pick<ScheduleFormValues, "kind" | "everyUnit" | "everyN">): string {
+  const day = fromDayKey(from);
+  if (v.kind === "yearly") return dayKey(addYears(day, 1));
+  if (v.kind === "interval") {
+    if (v.everyUnit === "month") return dayKey(addMonths(day, v.everyN));
+    return dayKey(addDays(day, v.everyUnit === "week" ? v.everyN * 7 : v.everyN));
+  }
+  return dayKey(addDays(day, 1));
+}
+
+/**
  * Form values for the reminder offered after a record is saved. `from` is the record's local day.
  * Returns null when `from` is not a real date (it comes from the URL).
  */
@@ -138,8 +153,8 @@ export function suggestedScheduleForm(input: { petId: string; recordType: string
   const day = fromDayKey(input.from);
   if (dayKey(day) !== input.from) return null; // e.g. 2026-02-31 rolls over to March
   const base = { ...EMPTY_SCHEDULE_FORM, petId: input.petId, recordType: input.recordType, title: input.title };
-  if (input.repeat === "monthly") return { ...base, kind: "monthly", dayOfMonth: day.getDate(), startDate: dayKey(addDays(day, 1)) };
-  return { ...base, kind: "yearly", startDate: dayKey(addYears(day, 1)) };
+  const values: ScheduleFormValues = input.repeat === "monthly" ? { ...base, kind: "monthly", dayOfMonth: day.getDate() } : { ...base, kind: "yearly" };
+  return { ...values, startDate: suggestedStartDate(input.from, values) };
 }
 
 /** A once schedule runs on its own date only: startDate = that date, no endDate. */
