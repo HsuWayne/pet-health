@@ -22,9 +22,16 @@ describe("scheduleFormSchema", () => {
   });
   it("bounds numbers and time format", () => {
     expect(messages({ ...base, kind: "monthly", dayOfMonth: 32 })).toEqual(["dayOfMonth: 請填 1 到 31"]);
-    expect(messages({ ...base, kind: "interval", everyDays: undefined })).toEqual(["everyDays: 請填 1 到 365"]);
+    expect(messages({ ...base, kind: "interval", everyN: undefined })).toEqual(["everyN: 請填 1 到 365"]);
     expect(messages({ ...base, times: [{ value: "8:00" }] })).toEqual(["times.0.value: 請選時間"]);
     expect(messages({ ...base, times: [] })).toEqual(["times: 至少一個時段"]);
+  });
+  it("caps every-N by its unit, only for the interval kind", () => {
+    expect(messages({ ...base, kind: "interval", everyUnit: "week", everyN: 53 })).toEqual(["everyN: 請填 1 到 52"]);
+    expect(messages({ ...base, kind: "interval", everyUnit: "week", everyN: 52 })).toEqual([]);
+    expect(messages({ ...base, kind: "interval", everyUnit: "month", everyN: 25 })).toEqual(["everyN: 請填 1 到 24"]);
+    expect(messages({ ...base, kind: "interval", everyUnit: "month", everyN: 24 })).toEqual([]);
+    expect(messages({ ...base, kind: "daily", everyUnit: "month", everyN: 30 })).toEqual([]);
   });
 });
 
@@ -53,6 +60,20 @@ describe("toNewSchedule / toSchedulePatch", () => {
     expect(p).toHaveProperty("endDate", undefined);
     expect(p).toHaveProperty("payloadTemplate", undefined);
   });
+  it("interval: days, weeks and months map to stored rules", () => {
+    const v: ScheduleFormValues = { ...base, kind: "interval", time: "09:00", startDate: "2026-10-15" };
+    expect(toNewSchedule({ ...v, everyUnit: "day", everyN: 10 }).rule).toEqual({ kind: "interval", everyDays: 10, time: "09:00" });
+    expect(toNewSchedule({ ...v, everyUnit: "week", everyN: 2 }).rule).toEqual({ kind: "interval", everyDays: 14, time: "09:00" });
+    expect(toNewSchedule({ ...v, everyUnit: "month", everyN: 3 }).rule).toEqual({ kind: "monthly", dayOfMonth: 15, time: "09:00", everyMonths: 3 });
+    const everyMonth = toNewSchedule({ ...v, everyUnit: "month", everyN: 1 }).rule;
+    expect(everyMonth).toEqual({ kind: "monthly", dayOfMonth: 15, time: "09:00" });
+    expect(everyMonth).not.toHaveProperty("everyMonths");
+  });
+  it("yearly: stored as every 12 months on the start date's day", () => {
+    const s = toNewSchedule({ ...base, kind: "yearly", time: "09:00", startDate: "2027-10-02" });
+    expect(s.rule).toEqual({ kind: "monthly", dayOfMonth: 2, time: "09:00", everyMonths: 12 });
+    expect(s.startDate).toBe("2027-10-02");
+  });
 });
 
 describe("toFormValues", () => {
@@ -66,5 +87,36 @@ describe("toFormValues", () => {
     expect(v.active).toBe(false);
     expect(v.endDate).toBe("2026-12-31");
     expect(toNewSchedule({ ...v, alert: "10" }).rule).toEqual(s.rule);
+  });
+
+  const stored = (rule: Schedule["rule"], startDate: string): Schedule => ({ id: "s", petId: "p1", recordType: "medication", title: "藥", rule, alertMinutesBefore: 0, active: true, startDate, createdAt: "", updatedAt: "", dirty: 0 });
+
+  it("shows a multiple of 7 days as weeks and saves it back unchanged", () => {
+    const s = stored({ kind: "interval", everyDays: 14, time: "09:00" }, "2026-10-01");
+    const v = toFormValues(s);
+    expect([v.kind, v.everyUnit, v.everyN]).toEqual(["interval", "week", 2]);
+    expect(toNewSchedule(v).rule).toEqual(s.rule);
+  });
+  it("keeps other day counts as days", () => {
+    const s = stored({ kind: "interval", everyDays: 30, time: "09:00" }, "2026-10-01");
+    const v = toFormValues(s);
+    expect([v.kind, v.everyUnit, v.everyN]).toEqual(["interval", "day", 30]);
+    expect(toNewSchedule(v).rule).toEqual(s.rule);
+  });
+  it("shows everyMonths as every N months, 12 as yearly, and round-trips both", () => {
+    const quarterly = stored({ kind: "monthly", dayOfMonth: 15, time: "09:00", everyMonths: 3 }, "2026-10-15");
+    const q = toFormValues(quarterly);
+    expect([q.kind, q.everyUnit, q.everyN]).toEqual(["interval", "month", 3]);
+    expect(toNewSchedule(q).rule).toEqual(quarterly.rule);
+    const yearly = stored({ kind: "monthly", dayOfMonth: 2, time: "09:00", everyMonths: 12 }, "2027-10-02");
+    const y = toFormValues(yearly);
+    expect(y.kind).toBe("yearly");
+    expect(toNewSchedule(y).rule).toEqual(yearly.rule);
+  });
+  it("a plain monthly rule keeps its own day of month", () => {
+    const s = stored({ kind: "monthly", dayOfMonth: 31, time: "09:00" }, "2026-09-01");
+    const v = toFormValues(s);
+    expect([v.kind, v.dayOfMonth]).toEqual(["monthly", 31]);
+    expect(toNewSchedule(v).rule).toEqual(s.rule);
   });
 });

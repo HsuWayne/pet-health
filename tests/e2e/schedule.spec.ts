@@ -142,3 +142,60 @@ test("all-pets mode groups todos by pet", async ({ page }) => {
   await expect(todos.getByRole("heading", { level: 3, name: "咪咪" })).toBeVisible();
   await expect(todos.getByRole("checkbox", { name: "清貓砂 08:00" })).toBeVisible();
 });
+
+test("every 3 months: due on the start day, skipped the month after", async ({ page }) => {
+  await createPet(page, "小黑");
+  const now = new Date();
+  const start = new Date(now.getFullYear(), now.getMonth(), 15);
+  await page.goto("/more/schedules/new");
+  await page.getByRole("radio", { name: "用藥" }).click();
+  await page.getByRole("radio", { name: "每 N 天/週/月" }).click();
+  await page.getByLabel("每幾").fill("3");
+  await page.getByRole("radio", { name: "個月" }).click();
+  await page.getByLabel("起始日").fill(dayInput(start));
+  await page.getByRole("button", { name: "儲存" }).click();
+  await expect(page).toHaveURL(/\/more\/schedules$/);
+  await expect(page.getByText("用藥 · 每 3 個月 15 日 09:00")).toBeVisible();
+
+  await page.goto("/calendar");
+  const box = page.getByRole("checkbox", { name: "用藥 09:00" });
+  const pick = (d: Date) => page.getByRole("button", { name: `${d.getMonth() + 1}月15日`, exact: true }).click();
+  await pick(start);
+  await expect(box).toBeVisible();
+  await page.getByRole("button", { name: "下個月" }).click();
+  await pick(new Date(start.getFullYear(), start.getMonth() + 1, 15));
+  await expect(box).toHaveCount(0);
+  await page.getByRole("button", { name: "下個月" }).click();
+  await page.getByRole("button", { name: "下個月" }).click();
+  await pick(new Date(start.getFullYear(), start.getMonth() + 3, 15));
+  await expect(box).toBeVisible();
+});
+
+test("a yearly schedule names its month and day and reopens as yearly", async ({ page }) => {
+  await createPet(page, "小黑");
+  const start = new Date();
+  await page.goto("/more/schedules/new");
+  await page.getByRole("radio", { name: "體重" }).click();
+  await page.getByRole("radio", { name: "每年" }).click();
+  await page.getByRole("button", { name: "儲存" }).click();
+  await expect(page).toHaveURL(/\/more\/schedules$/);
+  await expect(page.getByText(`體重 · 每年 ${start.getMonth() + 1} 月 ${start.getDate()} 日 09:00`)).toBeVisible();
+
+  await page.getByRole("link", { name: /體重/ }).click();
+  await expect(page.getByRole("radio", { name: "每年" })).toBeChecked();
+});
+
+test("every 2 weeks is stored as 14 days and reopens as weeks", async ({ page }) => {
+  await createPet(page, "小黑");
+  await page.goto("/more/schedules/new");
+  await page.getByRole("radio", { name: "體重" }).click();
+  await page.getByRole("radio", { name: "每 N 天/週/月" }).click();
+  await page.getByLabel("每幾").fill("2");
+  await page.getByRole("radio", { name: "週", exact: true }).click();
+  await page.getByRole("button", { name: "儲存" }).click();
+  await expect(page.getByText("體重 · 每 14 天 09:00")).toBeVisible();
+
+  await page.getByRole("link", { name: /體重/ }).click();
+  await expect(page.getByLabel("每幾")).toHaveValue("2");
+  await expect(page.getByRole("radio", { name: "週", exact: true })).toBeChecked();
+});

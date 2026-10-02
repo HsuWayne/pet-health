@@ -40,7 +40,7 @@ function ScheduleRow({ schedule }: { schedule: Schedule }) {
             {!schedule.active && <span className="ml-2 text-xs font-normal text-muted-foreground">已停用</span>}
           </span>
           <span className="block text-sm text-muted-foreground">
-            {def?.label ?? "未知型別"} · {ruleText(schedule.rule)}
+            {def?.label ?? "未知型別"} · {ruleText(schedule.rule, schedule.startDate)}
           </span>
         </span>
         <ChevronRight size={20} aria-hidden="true" className="text-muted-foreground" />

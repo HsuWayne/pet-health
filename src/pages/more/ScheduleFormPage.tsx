@@ -25,6 +25,8 @@ import {
   ALERT_LABEL,
   ALERT_OPTIONS,
   EMPTY_SCHEDULE_FORM,
+  EVERY_UNITS,
+  EVERY_UNIT_LABEL,
   RULE_KINDS,
   RULE_KIND_LABEL,
   type ScheduleFormValues,
@@ -254,9 +256,20 @@ function ScheduleFormBody({ scheduleId }: { scheduleId: string | undefined }) {
         )}
 
         {values.kind === "interval" && (
-          <Field label="每幾天" htmlFor="sch-every" error={err.everyDays?.message} hint="從起始日起算">
-            <Input id="sch-every" type="number" inputMode="numeric" min="1" max="365" className={input} {...form.register("everyDays", { setValueAs: toIntOrUndefined })} />
-          </Field>
+          <>
+            <Field label="每幾" htmlFor="sch-every" error={err.everyN?.message}>
+              <Input id="sch-every" type="number" inputMode="numeric" min="1" max="365" className={input} {...form.register("everyN", { setValueAs: toIntOrUndefined })} />
+            </Field>
+            <Field label="單位" error={err.everyUnit?.message}>
+              <Controller
+                control={form.control}
+                name="everyUnit"
+                render={({ field }) => (
+                  <ChoiceChips ariaLabel="單位" options={EVERY_UNITS.map((u) => ({ value: u, label: EVERY_UNIT_LABEL[u] }))} value={field.value} onChange={(v) => v && field.onChange(v)} />
+                )}
+              />
+            </Field>
+          </>
         )}
 
         {values.kind === "once" && (
@@ -273,7 +286,7 @@ function ScheduleFormBody({ scheduleId }: { scheduleId: string | undefined }) {
 
         {values.kind !== "once" && (
           <div className="grid grid-cols-2 gap-3">
-            <Field label="起始日" htmlFor="sch-start" error={err.startDate?.message}>
+            <Field label="起始日" htmlFor="sch-start" error={err.startDate?.message} hint={values.kind === "interval" || values.kind === "yearly" ? "這天是第一次提醒日" : undefined}>
               <Input id="sch-start" type="date" className={input} {...form.register("startDate")} />
             </Field>
             <Field label="結束日(可空)" htmlFor="sch-end" error={err.endDate?.message}>
