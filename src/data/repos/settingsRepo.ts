@@ -9,6 +9,7 @@ export const SETTING_KEYS = {
   account: "account",
   lastSyncedAt: "lastSyncedAt",
   syncHouseholdId: "syncHouseholdId",
+  reportDefaultRangeDays: "reportDefaultRangeDays",
 } as const;
 
 /** Device-level sync state; never part of a backup. */
