@@ -724,7 +724,7 @@ shared/             前後端共用型別:SyncRow、PushRequest、PullResponse�
 | households | id, name, photo_bytes_used, photo_quota_bytes(預設 1 GB), created_at | |
 | members | household_id, user_id, joined_at | 主鍵 (household_id, user_id) |
 | invites | token(unique), household_id?, created_by, expires_at, used_by?, used_at | `household_id` 有值 = 邀請加入該家庭;為空 = 邀請對方建立自己的家庭。7 天有效、一次性 |
-| sessions | id, user_id, expires_at, created_at, last_seen_at | 可列出與撤銷(登出所有裝置) |
+| sessions | id, user_id, expires_at, created_at, last_seen_at | 登出所有裝置時整批刪除(不做列出與個別撤銷) |
 | passkeys | credential_id(unique), user_id, public_key, counter, transports, label, created_at, last_used_at | 一個使用者可有多個 Passkey(多台裝置) |
 | webauthn_challenges | id, challenge, user_id, expires_at | 5 分鐘到期,驗證時即刪 |
 | sync_rows | household_id, table_name, id, rev, updated_at, deleted_at?, data(JSON) | **所有客戶端資料的通用儲存**;主鍵 (household_id, table_name, id);索引 (household_id, rev) |

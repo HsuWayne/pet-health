@@ -27,10 +27,16 @@ const MARK_ORPHANS = `
   UPDATE photos SET deleted_at = ?
   WHERE household_id = ? AND deleted_at IS NULL AND uploaded_at < ? AND id NOT IN (${REFERENCED})`;
 
+// An upload that raced the household's deletion leaves a live row that the per-household loop never visits.
+const MARK_ORPHAN_HOUSEHOLDS = `
+  UPDATE photos SET deleted_at = ?
+  WHERE deleted_at IS NULL AND household_id NOT IN (SELECT id FROM households)`;
+
 /**
  * Daily: revive marked photos a live row points at again, mark photos nothing points at any more,
  * then delete photos marked more than seven days ago (KV value first, row second).
- * Photos of a deleted household have no sync_rows left, so they are never revived and go seven days after marking.
+ * Photos of a deleted household have no sync_rows left, so they are never revived and go seven days after marking;
+ * a photo uploaded just after its household was deleted is marked by a final statement over all households.
  */
 export async function sweepPhotos(
   env: Pick<Env, "DB" | "PHOTOS">,
@@ -49,6 +55,7 @@ export async function sweepPhotos(
     revived += (await db.prepare(REVIVE_REFERENCED).bind(h.id, h.id, h.id).run()).meta.changes;
     marked += (await db.prepare(MARK_ORPHANS).bind(at, h.id, cutoff, h.id, h.id).run()).meta.changes;
   }
+  marked += (await db.prepare(MARK_ORPHAN_HOUSEHOLDS).bind(at).run()).meta.changes;
 
   const { results: doomed } = await db
     .prepare("SELECT household_id, id FROM photos WHERE deleted_at IS NOT NULL AND deleted_at < ? ORDER BY deleted_at, id LIMIT ?")

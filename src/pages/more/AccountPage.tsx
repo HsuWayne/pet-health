@@ -12,7 +12,7 @@ import { WipeLocalDialog } from "@/components/account/WipeLocalDialog";
 import { Field } from "@/components/form/Field";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { api, ApiError } from "@/data/api";
+import { api, ApiError, isOffline } from "@/data/api";
 import { syncRepo } from "@/data/repos/syncRepo";
 import type { AccountHousehold } from "@/domain/sync/types";
 import { extractInviteToken } from "@/domain/sync/invite";
@@ -84,7 +84,9 @@ export default function AccountPage() {
       await accountStore.signInWithPasskey();
     } catch (err) {
       console.error(err);
-      toast.error(err instanceof ApiError && err.status === 429 ? "嘗試次數太多,請一分鐘後再試" : "Face ID 登入失敗,請改用 Google 登入");
+      if (err instanceof ApiError && err.status === 429) toast.error("嘗試次數太多,請一分鐘後再試");
+      else if (isOffline(err)) toast.error("無法連線,請檢查連線後再試");
+      else toast.error("Face ID 登入失敗,請改用 Google 登入");
     }
   }
 

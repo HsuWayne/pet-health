@@ -162,3 +162,10 @@ test("the delete dialog cannot be confirmed while the member list is unreachable
   await dialog.getByLabel("輸入「刪除」以確認").fill("刪除");
   await expect(dialog.getByRole("button", { name: "刪除帳號" })).toBeDisabled();
 });
+
+test("passkey sign-in while offline says the connection is down, not that Face ID failed", async ({ page }) => {
+  await page.route("**/api/auth/passkey/options", (route) => route.abort("failed"));
+  await page.goto("/more/account");
+  await page.getByRole("button", { name: "用 Face ID / Passkey 登入" }).click();
+  await expect(page.getByText("無法連線,請檢查連線後再試")).toBeVisible();
+});

@@ -117,6 +117,25 @@ describe("sweepPhotos", () => {
     expect(await deletedAtOf("i-marked", h1)).toBe(NOW.toISOString());
   });
 
+  it("marks a live photo whose household no longer exists, then deletes it through the store", async () => {
+    await photo("gone-photo", OLD, "deleted-household"); // an upload that raced the household's deletion
+    const kept = await household("olga");
+    await photo("o-attached", OLD, kept);
+    await syncRow("records", "o-record", { id: "o-record", photoIds: ["o-attached"] }, null, kept);
+
+    const first = await sweepPhotos(t.env, NOW);
+    expect(first.deleted).toBe(0);
+    expect(await deletedAtOf("gone-photo", "deleted-household")).toBe(NOW.toISOString());
+    expect(await deletedAtOf("o-attached", kept)).toBeNull();
+
+    const second = await sweepPhotos(t.env, LATER);
+    expect(second.deleted).toBeGreaterThanOrEqual(1);
+    expect(await deletedAtOf("gone-photo", "deleted-household")).toBeUndefined();
+    expect(await kvValue("gone-photo", "deleted-household")).toBeNull();
+    expect(await deletedAtOf("o-attached", kept)).toBeNull();
+    expect(await kvValue("o-attached", kept)).not.toBeNull();
+  });
+
   it("deletes at most SWEEP_DELETE_LIMIT rows per run", async () => {
     for (let i = 0; i < SWEEP_DELETE_LIMIT + 5; i++) {
       await t.db.prepare("INSERT INTO photos (household_id, id, byte_size, width, height, created_at, uploaded_at, deleted_at) VALUES (?, ?, 1, 1, 1, ?, ?, ?)").bind(hid, `bulk${i}`, OLD, OLD, MARKED_LONG_AGO).run();

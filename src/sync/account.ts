@@ -34,14 +34,16 @@ async function useCache(): Promise<void> {
 async function endSession(call: () => Promise<unknown>): Promise<void> {
   signingOut = true;
   try {
-    await call();
-  } catch (err) {
-    if (!(err instanceof ApiError && err.status === 401)) throw err;
+    try {
+      await call();
+    } catch (err) {
+      if (!(err instanceof ApiError && err.status === 401)) throw err;
+    }
+    await settingsRepo.remove(SETTING_KEYS.account);
+    set({ status: "signedOut" });
   } finally {
     signingOut = false;
   }
-  await settingsRepo.remove(SETTING_KEYS.account);
-  set({ status: "signedOut" });
 }
 
 export const accountStore = {
@@ -108,14 +110,14 @@ export const accountStore = {
    * was deleted, so it is thrown (the store is already signedOut through the 401 handler).
    */
   async deleteAccount(): Promise<void> {
-    signingOut = true; // other requests may 401 while the account disappears; that is not an expiry
+    signingOut = true; // other requests may 401 until the state is signedOut; that is not an expiry
     try {
       await api.delete("/api/me");
+      await settingsRepo.remove(SETTING_KEYS.account);
+      set({ status: "signedOut" });
     } finally {
       signingOut = false;
     }
-    await settingsRepo.remove(SETTING_KEYS.account);
-    set({ status: "signedOut" });
   },
 
   /** Called once from the router root; returns the cleanup. */

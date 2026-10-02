@@ -226,6 +226,28 @@ describe("accountStore", () => {
     expect(accountStore.get().status).toBe("signedOut");
   });
 
+  it("a late 401 while the cache is being cleared does not toast an expiry after deleteAccount", async () => {
+    vi.stubGlobal("fetch", vi.fn(async (url: string, init?: RequestInit) => (url === "/api/me" && init?.method === "DELETE" ? new Response(null, { status: 204 }) : json(ready))));
+    await accountStore.refresh();
+    vi.spyOn(settingsRepo, "remove").mockImplementationOnce(async () => {
+      await accountStore.expire();
+    });
+    await accountStore.deleteAccount();
+    expect(toast.error).not.toHaveBeenCalledWith("登入已過期,請重新登入");
+    expect(accountStore.get().status).toBe("signedOut");
+  });
+
+  it("a late 401 while the cache is being cleared does not toast an expiry after signOutAll", async () => {
+    vi.stubGlobal("fetch", vi.fn(async (url: string) => (url === "/api/auth/logout-all" ? new Response(null, { status: 204 }) : json(ready))));
+    await accountStore.refresh();
+    vi.spyOn(settingsRepo, "remove").mockImplementationOnce(async () => {
+      await accountStore.expire();
+    });
+    await accountStore.signOutAll();
+    expect(toast.error).not.toHaveBeenCalledWith("登入已過期,請重新登入");
+    expect(accountStore.get().status).toBe("signedOut");
+  });
+
   it("deleteAccount keeps the account when the request fails", async () => {
     vi.stubGlobal("fetch", vi.fn(async () => json(ready)));
     await accountStore.refresh();

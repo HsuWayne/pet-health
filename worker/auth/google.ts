@@ -46,6 +46,7 @@ interface IdTokenPayload {
   exp?: number;
   sub?: string;
   email?: string;
+  email_verified?: boolean | string;
   name?: string;
 }
 
@@ -67,6 +68,8 @@ function parseIdToken(token: string, clientId: string): IdTokenPayload | null {
   if (payload.aud !== clientId) return null;
   if (typeof payload.exp !== "number" || payload.exp * 1000 < Date.now()) return null;
   if (!payload.sub || !payload.email) return null;
+  // The email is matched against ADMIN_EMAILS, so an unverified one must not sign in.
+  if (payload.email_verified !== true && payload.email_verified !== "true") return null;
   return payload;
 }
 

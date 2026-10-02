@@ -11,7 +11,7 @@ function googleOk(payload: Record<string, unknown>) {
   return vi.fn(async () => new Response(JSON.stringify({ id_token: idToken(payload) }), { status: 200, headers: { "content-type": "application/json" } }));
 }
 
-const validPayload = { iss: "https://accounts.google.com", aud: "test-client-id", exp: Math.floor(Date.now() / 1000) + 3600, sub: "g-123", email: "amy@gmail.com", name: "Amy" };
+const validPayload = { iss: "https://accounts.google.com", aud: "test-client-id", exp: Math.floor(Date.now() / 1000) + 3600, sub: "g-123", email: "amy@gmail.com", email_verified: true, name: "Amy" };
 
 describe("google login", () => {
   let t: TestEnv;
@@ -76,6 +76,18 @@ describe("google login", () => {
       const res = await t.app.request("/api/auth/google/callback?code=c&state=s3", { headers: { Cookie: "oauth_state=s3|/" } }, t.env);
       expect(res.headers.get("location")).toBe("http://localhost:5173/more/account?login=error");
     }
+  });
+
+  it("rejects an id token whose email is not verified, and creates no user", async () => {
+    const { email_verified: _dropped, ...withoutClaim } = validPayload;
+    const before = (await t.db.prepare("SELECT count(*) AS n FROM users").first<{ n: number }>())!.n;
+    for (const bad of [{ ...validPayload, sub: "g-unverified", email_verified: false }, { ...withoutClaim, sub: "g-noclaim" }]) {
+      vi.stubGlobal("fetch", googleOk(bad));
+      const res = await t.app.request("/api/auth/google/callback?code=c&state=s3b", { headers: { Cookie: "oauth_state=s3b|/" } }, t.env);
+      expect(res.headers.get("location")).toBe("http://localhost:5173/more/account?login=error");
+      expect(res.headers.get("set-cookie")).not.toMatch(/session=[^;]+;/);
+    }
+    expect((await t.db.prepare("SELECT count(*) AS n FROM users").first<{ n: number }>())!.n).toBe(before);
   });
 
   it("a failed token exchange also lands on login=error", async () => {
