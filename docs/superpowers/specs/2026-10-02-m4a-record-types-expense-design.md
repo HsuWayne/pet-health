@@ -82,6 +82,7 @@
 - 範圍:`deworming`、`rabies_vaccine`、`combo_vaccine`。在 `RecordTypeDef` 加選填欄位 `suggestSchedule?: "monthly" | "yearly"`;驅蟲為 `monthly`(每季用藥的人在表單改成每 3 個月),兩種疫苗為 `yearly`。
 - 觸發:`RecordSheet.submit` 在**新增**(不是編輯)且紀錄沒有 `occurrenceKey`(不是由待辦打勾產生)時,查 `scheduleRepo.listActive(petId)` 有沒有同 `recordType` 的排程;沒有就把「已記錄」的 toast 換成帶動作鈕的版本:「已記錄。要建立下次提醒嗎?」加「建立提醒」。
 - 動作:導到 `/more/schedules/new?petId=…&type=…&from=<紀錄的 dayKey>`。`ScheduleFormPage` 新增時讀這三個查詢參數預填:寵物、型別、標題(型別標籤)、週期與起始日:`monthly` 預填「每月」、日為紀錄當天的日、起始日為紀錄日的隔天(第一次提醒落在下個月同一天);`yearly` 預填「每年」、起始日為紀錄日的一年後(那天就是第一次提醒)。預填值的計算放 `src/pages/more/scheduleForm.ts` 的純函式並加單元測試。使用者仍要自己按儲存,可以先改。
+- 預填後改週期(2026-10-02 審查後補):只要使用者還沒自己改過起始日,起始日會跟著週期重算成「紀錄日加一個週期」(每 3 個月 → 紀錄日的三個月後,每 2 週 → 14 天後,每年 → 一年後;每天、每週、每月、單次 → 紀錄日隔天)。計算在 `suggestedStartDate`。
 - 不提示的情況:已有同型別啟用中排程、編輯既有紀錄、待辦打勾產生的紀錄。
 
 ## 5. 排程週期:每 N 週、每 N 月、每年

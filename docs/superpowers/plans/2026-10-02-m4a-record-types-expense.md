@@ -2888,3 +2888,64 @@ git commit -m "docs: M4-A planning doc, project rules and execution log"
 - Spec 涵蓋:§3 型別 → Task 3–6;§4 提示 → Task 7;§5 排程 → Task 1–2;§6 記帳 → Task 6、8;§7 測試 → 各任務;§8 文件 → Task 9。
 - Spec §1.3 第 7 項(備份來回):還原時依 `payloadSchemasByCode()` 驗 payload,新型別註冊後自動納入,由 `index.test.ts` 的「every type has a valid defaultPayload」與 Task 1 的 `scheduleRuleSchema` 測試覆蓋;沒有另寫備份 e2e。
 - 與 spec 的一處差異:`suggestSchedule` 的觸發條件沒有另外檢查 `occurrenceKey`,因為待辦打勾不經過 `RecordSheet`(由 `todoRepo` 直接建紀錄),效果相同。
+
+## 執行紀錄
+
+執行方式:Native(executing-plans),直接做在 `main`,2026-10-02。
+
+### Commit
+
+| 任務 | Commit | 說明 |
+|---|---|---|
+| 1 | `e0def38` | `monthly` 規則加 `everyMonths`(展開、文字、ICS、備份) |
+| 2 | `1079385` | 排程表單:每 N〔天/週/月〕與每年 |
+| 3 | `9d0ca64` | 洗寢具、驅蟲、兩種疫苗;美容加洗劑 |
+| 4 | `bf011b8` | 關節、精神食慾 |
+| 5 | `2941d40` | 朋友型別與名字建議 |
+| 6 | `e0742b3` | 支出型別與 `src/domain/expense/` |
+| 7 | `edeb56f` | 存檔後提示建立提醒 |
+| 8 | `7ff1209` | 記帳頁(月檢視、年檢視) |
+| 9 | `94a129e` | 規劃文件與 `CLAUDE.md` |
+| 審查修正 | `fa1d5e7` | 預填提醒改週期時重算起始日 |
+
+### 檢查結果(審查修正後)
+
+- `npm run typecheck`:兩個 tsc 專案無錯。
+- `npm run test`:86 個檔案、486 個測試全過。
+- `npm run build`:成功。
+- `npm run test:e2e`:65 個測試全過。
+
+### 與計畫不同的地方
+
+- Task 1:計畫的 ICS 測試預期 79 字元的 `RRULE` 在同一行,但 `buildIcs` 依 RFC 5545 在 75 octets 折行。測試改成先還原折行再比對;程式沒動。
+- Task 3:專案的中文標籤用的是半形括號,計畫的 e2e 正規表示式沒有跳脫。改成不含括號的寫法;之後幾個任務的 `getByLabel` 也改用不含括號的部分文字。
+- Task 9:執行紀錄延到整體審查之後才寫,文件分成兩個 commit。
+- e2e 都是跟實作一起寫、寫完才第一次跑(Task 8 的記帳頁除外,它先看過 5 個測試失敗);單元測試每個任務都先看過失敗。
+
+### 整體審查(全新審查者,範圍 `43ce788..94a129e`)
+
+沒有 Critical。Important 1 項,已修:
+
+- **預填的驅蟲提醒改成每 3 個月時,第一次提醒落在紀錄隔天、日期也偏一天。** spec §4(起始日為隔天)與 §5(每 N 月跟著起始日)相撞。修法:新增 `suggestedStartDate`,由提示進入表單後,只要使用者沒自己改過起始日,起始日會隨週期重算成「紀錄日加一個週期」。測試:`scheduleForm.test.ts` 的 `suggestedStartDate` 兩個案例先失敗後通過,另加一個 e2e。spec §4 已補上這條規則。
+
+Minor(未修,留給之後決定):
+
+1. 記帳頁切換月份或檢視時,新查詢回來前會閃一下上一個期間的數字(`useLiveQuery` 保留舊結果)。
+2. 朋友名字已滿 10 個或重複時,失焦會靜默丟掉草稿,沒有訊息。
+3. 朋友名字打了部分文字再點建議名字,會把那段文字也加進去。
+4. `friend.tsx` 的 `commitDraft` 讀 closure 裡的草稿,依賴 React 的重繪時序。
+5. 年檢視裡金額相對很小的月份,長條高度會四捨五入成 0。
+6. `joint.tsx` 的 `LIMP_LABELS`、`LIMBS` 不需要 export。
+7. 提示是否出現只看「啟用中的同型別排程」,已過結束日的排程也會讓提示不出現。
+8. 人已經在新增提醒頁時點 toast,不會套用預填。
+
+審查者無法判斷、需要實機確認的項目:
+
+- iPhone 上點「儲存」是否會先讓朋友名字輸入框失焦(e2e 是桌面 Chromium)。
+- 注音輸入法組字中直接點儲存會存進什麼。
+- 桌面 Safari 用 Enter 確認組字時會不會被當成「加入」。
+
+### 尚未做
+
+- 部署(連同 M4-0;回滾目標 `65fc3f38`)。部署前跑一次 `npx wrangler deploy --dry-run`:`buildIcs.ts` 現在引用 `src/domain/schedule/occurrences.ts`,Worker 會多打包 `date-fns`,`npm run build` 不含 Worker 打包,這點沒有驗證過。
+- 手機驗收(spec §1.3 第 2–8 項)。
