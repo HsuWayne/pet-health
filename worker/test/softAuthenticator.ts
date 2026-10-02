@@ -56,7 +56,8 @@ export interface SoftAuthenticator {
   /** The credential id, base64url. */
   id: string;
   register(options: PublicKeyCredentialCreationOptionsJSON): Promise<RegistrationResponseJSON>;
-  authenticate(options: PublicKeyCredentialRequestOptionsJSON, counter?: number): Promise<AuthenticationResponseJSON>;
+  /** `rpId` signs for another relying party than the one the credential was made for. */
+  authenticate(options: PublicKeyCredentialRequestOptionsJSON, counter?: number, rpId?: string): Promise<AuthenticationResponseJSON>;
 }
 
 /** An ES256 platform authenticator in software: one credential, "none" attestation, user verified. */
@@ -97,10 +98,10 @@ export async function createSoftAuthenticator(opts: { rpId: string; origin: stri
         authenticatorAttachment: "platform",
       };
     },
-    async authenticate(options, counter = 0) {
+    async authenticate(options, counter = 0, rpId) {
       const clientDataJSON = clientData("webauthn.get", options.challenge);
       // flags 0x05: user present | user verified
-      const authData = concat(rpIdHash, Uint8Array.of(0x05), counterBytes(counter));
+      const authData = concat(rpId ? await sha256(enc.encode(rpId)) : rpIdHash, Uint8Array.of(0x05), counterBytes(counter));
       const signed = concat(authData, await sha256(clientDataJSON));
       const raw = new Uint8Array(await crypto.subtle.sign({ name: "ECDSA", hash: "SHA-256" }, keys.privateKey, signed));
       return {

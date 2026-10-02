@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
 
 test("signed-out account page and the more rows", async ({ page }) => {
   await page.goto("/more");
@@ -168,4 +168,170 @@ test("passkey sign-in while offline says the connection is down, not that Face I
   await page.goto("/more/account");
   await page.getByRole("button", { name: "用 Face ID / Passkey 登入" }).click();
   await expect(page.getByText("無法連線,請檢查連線後再試")).toBeVisible();
+});
+
+/** A signed-in member of a one-person household; each test adds the routes it is about. */
+async function signedIn(page: Page) {
+  await page.route("**/api/me", (route) => route.fulfill({ json: { user: { ...USER, canCreateHousehold: true }, household: HOUSEHOLD } }));
+  await page.route("**/api/households/members", (route) => route.fulfill({ json: [{ id: "u1", displayName: "我", email: "me@example.com", joinedAt: "2026-09-01T00:00:00.000Z" }] }));
+  await page.route("**/api/sync/**", (route) => route.fulfill({ status: 503, json: { error: "retry" } }));
+}
+
+test("deleting a passkey removes it from the list", async ({ page }) => {
+  let list = [
+    { id: "a", label: "iPhone", createdAt: "2026-10-05T04:00:00.000Z" },
+    { id: "b", label: "Windows", createdAt: "2026-10-06T04:00:00.000Z" },
+  ];
+  await signedIn(page);
+  await page.route("**/api/passkeys", (route) => route.fulfill({ json: list }));
+  await page.route("**/api/passkeys/b", (route) => {
+    list = list.filter((p) => p.id !== "b");
+    return route.fulfill({ status: 204 });
+  });
+  await page.goto("/more/account");
+  const card = page.getByRole("region", { name: "Face ID 與 Passkey" });
+  await card.getByRole("button", { name: "刪除 Windows 的 Passkey" }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "刪除" }).click();
+  await expect(page.getByText("已刪除", { exact: true })).toBeVisible();
+  await expect(card.getByText("Windows")).toHaveCount(0);
+  await expect(card.getByText("iPhone")).toBeVisible();
+});
+
+test("registering an eleventh passkey says to delete one first", async ({ page }) => {
+  await signedIn(page);
+  await page.route("**/api/passkeys", (route) => route.fulfill({ json: [] }));
+  await page.route("**/api/passkeys/register/options", (route) => route.fulfill({ status: 409, json: { error: "passkey_limit" } }));
+  await page.goto("/more/account");
+  await page.getByRole("button", { name: "用 Face ID 登入這台裝置" }).click();
+  await expect(page.getByText("最多 10 把,請先刪除不用的")).toBeVisible();
+});
+
+test("registering on a device that already holds a passkey says so", async ({ page }) => {
+  await page.addInitScript(() => {
+    CredentialsContainer.prototype.create = () => Promise.reject(new DOMException("already registered", "InvalidStateError"));
+  });
+  await signedIn(page);
+  await page.route("**/api/passkeys", (route) => route.fulfill({ json: [] }));
+  await page.route("**/api/passkeys/register/options", (route) =>
+    route.fulfill({
+      json: {
+        challenge: "Y2hhbGxlbmdl",
+        rp: { name: "寵物健康記錄", id: "localhost" },
+        user: { id: "dTE", name: "me@example.com", displayName: "我" },
+        pubKeyCredParams: [{ type: "public-key", alg: -7 }],
+        excludeCredentials: [],
+      },
+    }),
+  );
+  await page.goto("/more/account");
+  await page.getByRole("button", { name: "用 Face ID 登入這台裝置" }).click();
+  await expect(page.getByText("這台裝置已經註冊過了")).toBeVisible();
+});
+
+test("the register button is disabled while the passkey list cannot be loaded", async ({ page }) => {
+  await signedIn(page);
+  await page.route("**/api/passkeys", (route) => route.abort("failed"));
+  await page.goto("/more/account");
+  await expect(page.getByText("需要連線才能管理 Passkey")).toBeVisible();
+  await expect(page.getByRole("button", { name: "用 Face ID 登入這台裝置" })).toBeDisabled();
+});
+
+test("the delete dialog cannot be closed while the request is in flight", async ({ page }) => {
+  let release!: () => void;
+  const held = new Promise<void>((resolve) => (release = resolve));
+  let deleted = false;
+  await signedIn(page);
+  await page.route("**/api/passkeys", (route) => route.fulfill({ json: [] }));
+  await page.route("**/api/me", async (route) => {
+    if (route.request().method() === "DELETE") {
+      await held;
+      deleted = true;
+      return route.fulfill({ status: 204 });
+    }
+    return deleted ? route.fulfill({ status: 401, json: { error: "unauthorized" } }) : route.fulfill({ json: { user: { ...USER, canCreateHousehold: true }, household: HOUSEHOLD } });
+  });
+  await page.goto("/more/account");
+  await page.getByRole("button", { name: "刪除帳號" }).click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByLabel("輸入「刪除」以確認").fill("刪除");
+  await dialog.getByRole("button", { name: "刪除帳號" }).click();
+
+  await expect(dialog.getByRole("button", { name: "取消" })).toBeDisabled();
+  await page.keyboard.press("Escape");
+  await expect(dialog).toBeVisible();
+
+  release();
+  await expect(page.getByText("帳號已刪除,資料仍在這台手機上")).toBeVisible();
+  await expect(page.getByRole("button", { name: "用 Google 登入" })).toBeVisible();
+});
+
+test("a failed delete leaves the dialog open and closable again", async ({ page }) => {
+  await signedIn(page);
+  await page.route("**/api/passkeys", (route) => route.fulfill({ json: [] }));
+  await page.route("**/api/me", (route) =>
+    route.request().method() === "DELETE" ? route.abort("failed") : route.fulfill({ json: { user: { ...USER, canCreateHousehold: true }, household: HOUSEHOLD } }),
+  );
+  await page.goto("/more/account");
+  await page.getByRole("button", { name: "刪除帳號" }).click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByLabel("輸入「刪除」以確認").fill("刪除");
+  await dialog.getByRole("button", { name: "刪除帳號" }).click();
+  await expect(page.getByText("刪除失敗,請檢查連線後再試")).toBeVisible();
+  await expect(dialog).toBeVisible();
+  await dialog.getByRole("button", { name: "取消" }).click();
+  await expect(dialog).toHaveCount(0);
+});
+
+test("deleting with an expired session says to sign in again", async ({ page }) => {
+  await signedIn(page);
+  await page.route("**/api/passkeys", (route) => route.fulfill({ json: [] }));
+  let expired = false;
+  await page.route("**/api/me", (route) => {
+    if (route.request().method() === "DELETE") expired = true;
+    return expired ? route.fulfill({ status: 401, json: { error: "unauthorized" } }) : route.fulfill({ json: { user: { ...USER, canCreateHousehold: true }, household: HOUSEHOLD } });
+  });
+  await page.goto("/more/account");
+  await page.getByRole("button", { name: "刪除帳號" }).click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByLabel("輸入「刪除」以確認").fill("刪除");
+  await dialog.getByRole("button", { name: "刪除帳號" }).click();
+  await expect(page.getByText("登入已過期,請重新登入後再刪除")).toBeVisible();
+  await expect(dialog).toHaveCount(0);
+});
+
+test("the passkey sign-in button is disabled while a sign-in is running and comes back after a failure", async ({ page }) => {
+  let release!: () => void;
+  const held = new Promise<void>((resolve) => (release = resolve));
+  await page.route("**/api/auth/passkey/options", async (route) => {
+    await held;
+    return route.abort("failed");
+  });
+  await page.goto("/more/account");
+  const button = page.getByRole("button", { name: "用 Face ID / Passkey 登入" });
+  await button.click();
+  await expect(button).toBeDisabled();
+  release();
+  await expect(page.getByText("無法連線,請檢查連線後再試")).toBeVisible();
+  await expect(button).toBeEnabled();
+});
+
+test("a passkey sign-in refused for too many attempts does not promise a one-minute wait", async ({ page }) => {
+  await page.route("**/api/auth/passkey/options", (route) => route.fulfill({ status: 429, json: { error: "rate_limited" } }));
+  await page.goto("/more/account");
+  await page.getByRole("button", { name: "用 Face ID / Passkey 登入" }).click();
+  await expect(page.getByText("嘗試次數太多,請稍後再試")).toBeVisible();
+});
+
+test("the passkey list can be retried in place after it failed to load", async ({ page }) => {
+  let online = false;
+  await signedIn(page);
+  await page.route("**/api/passkeys", (route) => (online ? route.fulfill({ json: [{ id: "a", label: "iPhone", createdAt: "2026-10-05T04:00:00.000Z" }] }) : route.abort("failed")));
+  await page.goto("/more/account");
+  const card = page.getByRole("region", { name: "Face ID 與 Passkey" });
+  await expect(card.getByText("需要連線才能管理 Passkey")).toBeVisible();
+  online = true;
+  await card.getByRole("button", { name: "重試" }).click();
+  await expect(card.getByText("iPhone")).toBeVisible();
+  await expect(card.getByText("需要連線才能管理 Passkey")).toHaveCount(0);
+  await expect(card.getByRole("button", { name: "用 Face ID 登入這台裝置" })).toBeEnabled();
 });

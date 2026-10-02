@@ -36,6 +36,18 @@ describe("auth rate limit", () => {
     expect(limited.headers.get("location")).toBe("http://localhost:5173/more/account?login=rate");
   });
 
+  it("redirects the Google callback as well, since the browser lands on it", async () => {
+    const callback = () => t.app.request("/api/auth/google/callback", { headers: from("198.51.100.5") }, t.env);
+    for (let i = 0; i < LIMIT; i++) {
+      const ok = await callback();
+      expect(ok.status).toBe(302);
+      expect(ok.headers.get("location")).toBe("http://localhost:5173/more/account?login=error"); // no code or state
+    }
+    const limited = await callback();
+    expect(limited.status).toBe(302);
+    expect(limited.headers.get("location")).toBe("http://localhost:5173/more/account?login=rate");
+  });
+
   it("covers the invite routes", async () => {
     const info = () => t.app.request("/api/invites/nope", { headers: from("198.51.100.4") }, t.env);
     for (let i = 0; i < LIMIT; i++) expect((await info()).status).toBe(200);

@@ -3040,6 +3040,8 @@ git commit -m "docs: M3-C acceptance results"
 
 留作已知項目(未修):`PasskeyCard`、`DeleteAccountDialog` 沒有元件測試;有家庭的使用者用 Passkey 登入沒有 Worker 測試;公開的 `/api/auth/passkey/options` 每次請求寫一列 D1;`DeleteAccountDialog` 的成員數是開啟時的快照;`/api/auth/google/callback` 被限流時回 JSON 429;刪除請求進行中仍可關閉對話框。
 
+以上未修項目於 M4-0 處理(`docs/superpowers/plans/2026-10-02-m4-0-m3c-hardening.md`);`DeleteAccountDialog` 成員數快照改列為已接受的限制。
+
 ### 驗收(2026-10-02,版本 `65fc3f38-0cda-47b0-b587-2f3da8f1883e`;回退目標 `de72807c`)
 
 部署後線上確認:`/api/health` 200;未登入的 `DELETE /api/me`、`POST /api/auth/logout-all`、`GET /api/passkeys` 皆 401。

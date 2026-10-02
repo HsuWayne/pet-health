@@ -65,7 +65,12 @@ export function PasskeyCard() {
   return (
     <section className="space-y-3 rounded-card bg-card p-4 shadow-card" aria-label="Face ID 與 Passkey">
       <h2 className="font-heading text-base">Face ID / Passkey</h2>
-      {loadError && <p className="text-sm text-muted-foreground">需要連線才能管理 Passkey</p>}
+      {loadError && (
+        <div className="flex items-center gap-3">
+          <p className="min-w-0 flex-1 text-sm text-muted-foreground">需要連線才能管理 Passkey</p>
+          <Button variant="ghost" className="h-11 shrink-0 rounded-pill px-4" onClick={() => void load()}>重試</Button>
+        </div>
+      )}
       {list && list.length > 0 && (
         <ul className="divide-y divide-border">
           {list.map((p) => (
@@ -81,7 +86,7 @@ export function PasskeyCard() {
           ))}
         </ul>
       )}
-      <Button variant="outline" className="h-11 w-full rounded-pill" disabled={busy} onClick={register}>
+      <Button variant="outline" className="h-11 w-full rounded-pill" disabled={busy || loadError} onClick={register}>
         <KeyRound size={16} aria-hidden="true" />
         用 Face ID 登入這台裝置
       </Button>

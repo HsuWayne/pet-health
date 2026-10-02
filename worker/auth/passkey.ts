@@ -18,6 +18,8 @@ import { createSession, loadAccount, requireSession, setSessionCookie } from "./
 
 export const CHALLENGE_COOKIE = "wa_challenge";
 export const CHALLENGE_TTL_MS = 5 * 60 * 1000;
+/** Live sign-in challenges across all callers; the route is public, so this bounds the D1 rows a signed-out caller can write. */
+export const SIGN_IN_CHALLENGE_MAX = 50;
 const RP_NAME = "寵物健康記錄";
 
 /** The RP ID is the app's host: passkeys stop working if the app moves to another domain. */
@@ -132,6 +134,9 @@ passkeyRoutes.delete("/:id", async (c) => {
 export const passkeyAuthRoutes = new Hono<AppEnv>();
 
 passkeyAuthRoutes.post("/options", async (c) => {
+  // Counted, then written: concurrent requests may pass the cap by a few, which is fine for a write brake.
+  const live = await c.env.DB.prepare("SELECT count(*) AS n FROM webauthn_challenges WHERE user_id IS NULL AND expires_at > ?").bind(nowIso()).first<{ n: number }>();
+  if ((live?.n ?? 0) >= SIGN_IN_CHALLENGE_MAX) return c.json({ error: "rate_limited" }, 429);
   // No allow list: the authenticator offers whatever discoverable credential it holds for this RP.
   const options = await generateAuthenticationOptions({ rpID: rpId(c), allowCredentials: [], userVerification: "preferred" });
   await saveChallenge(c, options.challenge, null);
@@ -175,7 +180,8 @@ passkeyAuthRoutes.post("/verify", async (c) => {
   } catch (err) {
     return failed(c, err);
   }
-  await c.env.DB.prepare("UPDATE passkeys SET counter = ?, last_used_at = ? WHERE credential_id = ?").bind(newCounter, nowIso(), row.credential_id).run();
+  // `<=`, not `<`: synced passkeys report 0 for ever. Of two concurrent sign-ins, the older counter never overwrites the newer.
+  await c.env.DB.prepare("UPDATE passkeys SET counter = ?, last_used_at = ? WHERE credential_id = ? AND counter <= ?").bind(newCounter, nowIso(), row.credential_id, newCounter).run();
   const sessionId = await createSession(c.env.DB, row.id);
   setSessionCookie(c, sessionId);
   return c.json(await loadAccount(c.env, { id: row.id, email: row.email, displayName: row.display_name, householdId: row.household_id, joinedAt: row.joined_at, sessionId }));

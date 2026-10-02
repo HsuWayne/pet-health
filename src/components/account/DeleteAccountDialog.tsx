@@ -76,7 +76,7 @@ export function DeleteAccountDialog({ open, onOpenChange }: Props) {
   const known = !inHousehold || memberCount !== undefined;
 
   return (
-    <Dialog open={open} onOpenChange={(o) => { if (!o) setText(""); onOpenChange(o); }}>
+    <Dialog open={open} onOpenChange={(o) => { if (!o && busy) return; if (!o) setText(""); onOpenChange(o); }}>
       <DialogContent className="rounded-card border border-border shadow-card">
         <DialogHeader>
           <DialogTitle className="font-heading">刪除帳號?</DialogTitle>
@@ -87,7 +87,7 @@ export function DeleteAccountDialog({ open, onOpenChange }: Props) {
           <Input id="delete-account-confirm" className="h-12" autoComplete="off" value={text} onChange={(e) => setText(e.target.value)} />
         </div>
         <DialogFooter className="flex-row justify-end gap-2">
-          <Button variant="ghost" className="h-11 rounded-pill px-5" onClick={close}>取消</Button>
+          <Button variant="ghost" className="h-11 rounded-pill px-5" disabled={busy} onClick={close}>取消</Button>
           <Button variant="destructive" className="h-11 rounded-pill px-5 font-semibold" disabled={!known || busy || text.trim() !== CONFIRM_WORD} onClick={confirm}>刪除帳號</Button>
         </DialogFooter>
       </DialogContent>

@@ -206,6 +206,15 @@ describe("accountStore", () => {
     expect(toast.error).not.toHaveBeenCalled();
   });
 
+  it("signOutAll keeps the account when the request cannot be sent", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => json(ready)));
+    await accountStore.refresh();
+    vi.stubGlobal("fetch", vi.fn(async () => { throw new TypeError("offline"); }));
+    await expect(accountStore.signOutAll()).rejects.toBeInstanceOf(NetworkError);
+    expect(accountStore.get().status).toBe("ready");
+    expect(await settingsRepo.get(SETTING_KEYS.account, null)).toEqual(ready);
+  });
+
   it("deleteAccount sends DELETE /api/me and ends up signed out without the expiry toast", async () => {
     const fetchMock = vi.fn(async (url: string, init?: RequestInit) => (url === "/api/me" && init?.method === "DELETE" ? new Response(null, { status: 204 }) : json(ready)));
     vi.stubGlobal("fetch", fetchMock);
