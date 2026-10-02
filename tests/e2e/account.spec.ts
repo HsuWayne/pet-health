@@ -90,3 +90,75 @@ test("signed-in account page lists passkeys with their last use", async ({ page 
   await expect(card.getByRole("button", { name: "用 Face ID 登入這台裝置" })).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth)).toBe(false);
 });
+
+const USER = { id: "u1", email: "me@example.com", displayName: "我" };
+const HOUSEHOLD = { id: "h1", name: "我們家", joinedAt: "2026-09-01T00:00:00.000Z", icsToken: "tok", photoBytesUsed: 0, photoQuotaBytes: 314_572_800 };
+
+test("a user who may not create a household sees only the invite route", async ({ page }) => {
+  await page.route("**/api/me", (route) => route.fulfill({ json: { user: { ...USER, canCreateHousehold: false }, household: null } }));
+  await page.route("**/api/passkeys", (route) => route.fulfill({ json: [] }));
+  await page.goto("/more/account");
+  await expect(page.getByText("需要家人或朋友的邀請連結才能建立家庭。")).toBeVisible();
+  await expect(page.getByRole("button", { name: "建立家庭" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "前往加入" })).toBeVisible();
+});
+
+test("an account answer without the permission field keeps the create form", async ({ page }) => {
+  await page.route("**/api/me", (route) => route.fulfill({ json: { user: USER, household: null } }));
+  await page.route("**/api/passkeys", (route) => route.fulfill({ json: [] }));
+  await page.goto("/more/account");
+  await expect(page.getByRole("button", { name: "建立家庭" })).toBeVisible();
+});
+
+test("deleting the account as the last member needs the word typed and signs out", async ({ page }) => {
+  await page.setViewportSize({ width: 375, height: 812 });
+  let deleted = false;
+  await page.route("**/api/me", (route) => {
+    if (route.request().method() === "DELETE") {
+      deleted = true;
+      return route.fulfill({ status: 204 });
+    }
+    return deleted ? route.fulfill({ status: 401, json: { error: "unauthorized" } }) : route.fulfill({ json: { user: { ...USER, canCreateHousehold: true }, household: HOUSEHOLD } });
+  });
+  await page.route("**/api/households/members", (route) => route.fulfill({ json: [{ id: "u1", displayName: "我", email: "me@example.com", joinedAt: "2026-09-01T00:00:00.000Z" }] }));
+  await page.route("**/api/passkeys", (route) => route.fulfill({ json: [] }));
+  await page.route("**/api/sync/**", (route) => route.fulfill({ status: 503, json: { error: "retry" } }));
+  await page.goto("/more/account");
+  await expect(page.getByRole("button", { name: "登出所有裝置" })).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth)).toBe(false);
+
+  await page.getByRole("button", { name: "刪除帳號" }).click();
+  const dialog = page.getByRole("dialog");
+  await expect(dialog).toContainText("你是最後一名成員");
+  await expect(dialog).toContainText("這台手機上的資料會保留");
+  await expect(dialog.getByRole("button", { name: "刪除帳號" })).toBeDisabled();
+  await dialog.getByLabel("輸入「刪除」以確認").fill("刪除");
+  await dialog.getByRole("button", { name: "刪除帳號" }).click();
+  await expect(page.getByRole("button", { name: "用 Google 登入" })).toBeVisible();
+  expect(deleted).toBe(true);
+});
+
+test("deleting the account with other members says the household stays", async ({ page }) => {
+  await page.route("**/api/me", (route) => route.fulfill({ json: { user: { ...USER, canCreateHousehold: true }, household: HOUSEHOLD } }));
+  await page.route("**/api/households/members", (route) =>
+    route.fulfill({ json: [{ id: "u1", displayName: "我", email: "me@example.com", joinedAt: "2026-09-01T00:00:00.000Z" }, { id: "u2", displayName: "家人", email: "kin@example.com", joinedAt: "2026-09-02T00:00:00.000Z" }] }),
+  );
+  await page.route("**/api/passkeys", (route) => route.fulfill({ json: [] }));
+  await page.route("**/api/sync/**", (route) => route.fulfill({ status: 503, json: { error: "retry" } }));
+  await page.goto("/more/account");
+  await page.getByRole("button", { name: "刪除帳號" }).click();
+  await expect(page.getByRole("dialog")).toContainText("你會離開「我們家」,家庭的資料留給其他成員。");
+});
+
+test("the delete dialog cannot be confirmed while the member list is unreachable", async ({ page }) => {
+  await page.route("**/api/me", (route) => route.fulfill({ json: { user: { ...USER, canCreateHousehold: true }, household: HOUSEHOLD } }));
+  await page.route("**/api/households/members", (route) => route.abort());
+  await page.route("**/api/passkeys", (route) => route.fulfill({ json: [] }));
+  await page.route("**/api/sync/**", (route) => route.fulfill({ status: 503, json: { error: "retry" } }));
+  await page.goto("/more/account");
+  await page.getByRole("button", { name: "刪除帳號" }).click();
+  const dialog = page.getByRole("dialog");
+  await expect(dialog).toContainText("需要連線才能刪除帳號");
+  await dialog.getByLabel("輸入「刪除」以確認").fill("刪除");
+  await expect(dialog.getByRole("button", { name: "刪除帳號" })).toBeDisabled();
+});

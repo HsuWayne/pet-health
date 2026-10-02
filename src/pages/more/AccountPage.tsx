@@ -1,9 +1,10 @@
-import { KeyRound, LogIn, LogOut, Trash2, Users } from "lucide-react";
+import { KeyRound, LogIn, LogOut, MonitorOff, Trash2, UserX, Users } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router";
 import { toast } from "sonner";
 import { TopBar } from "@/app/TopBar";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
+import { DeleteAccountDialog } from "@/components/account/DeleteAccountDialog";
 import { HouseholdNameForm } from "@/components/account/HouseholdNameForm";
 import { PasskeyCard } from "@/components/account/PasskeyCard";
 import { SyncStatusCard } from "@/components/account/SyncStatusCard";
@@ -31,6 +32,8 @@ export default function AccountPage() {
   const [params] = useSearchParams();
   const [wipeOpen, setWipeOpen] = useState(false);
   const [signOutOpen, setSignOutOpen] = useState(false);
+  const [signOutAllOpen, setSignOutAllOpen] = useState(false);
+  const [deleteOpen, setDeleteOpen] = useState(false);
   const [inviteText, setInviteText] = useState("");
   const [inviteError, setInviteError] = useState<string>();
 
@@ -43,7 +46,7 @@ export default function AccountPage() {
       toast.success(`已建立「${household.name}」,開始同步`);
     } catch (err) {
       console.error(err);
-      toast.error("建立失敗,請再試一次");
+      toast.error(err instanceof ApiError && err.code === "invite_required" ? "需要家人或朋友的邀請連結才能建立家庭" : "建立失敗,請再試一次");
     }
   }
 
@@ -66,6 +69,16 @@ export default function AccountPage() {
     }
   }
 
+  async function signOutAll() {
+    try {
+      await accountStore.signOutAll();
+      toast.success("已登出所有裝置,資料仍在這台手機上");
+    } catch (err) {
+      console.error(err);
+      toast.error("登出失敗,請檢查連線後再試");
+    }
+  }
+
   async function passkeySignIn() {
     try {
       await accountStore.signInWithPasskey();
@@ -80,6 +93,22 @@ export default function AccountPage() {
       <Trash2 size={16} aria-hidden="true" />
       清空本機資料
     </Button>
+  );
+
+  const signOutAllButton = (
+    <Button variant="ghost" className="h-11 w-full rounded-pill" onClick={() => setSignOutAllOpen(true)}>
+      <MonitorOff size={16} aria-hidden="true" />
+      登出所有裝置
+    </Button>
+  );
+
+  const deleteAccountCard = (
+    <Card>
+      <Button variant="ghost" className="h-11 w-full rounded-pill text-destructive" onClick={() => setDeleteOpen(true)}>
+        <UserX size={16} aria-hidden="true" />
+        刪除帳號
+      </Button>
+    </Card>
   );
 
   return (
@@ -124,8 +153,14 @@ export default function AccountPage() {
           <>
             <Card>
               <h2 className="font-heading text-base">建立我的家庭</h2>
-              <p className="text-sm text-muted-foreground">已登入 {account.user.email}。建立家庭後,這台手機的資料會上傳並開始同步。</p>
-              <HouseholdNameForm submitLabel="建立家庭" onSubmit={createHousehold} />
+              {account.user.canCreateHousehold === false ? (
+                <p className="text-sm text-muted-foreground">已登入 {account.user.email}。需要家人或朋友的邀請連結才能建立家庭。</p>
+              ) : (
+                <>
+                  <p className="text-sm text-muted-foreground">已登入 {account.user.email}。建立家庭後,這台手機的資料會上傳並開始同步。</p>
+                  <HouseholdNameForm submitLabel="建立家庭" onSubmit={createHousehold} />
+                </>
+              )}
             </Card>
             <Card>
               <h2 className="font-heading text-base">我有邀請連結</h2>
@@ -143,7 +178,9 @@ export default function AccountPage() {
                 <LogOut size={16} aria-hidden="true" />
                 登出
               </Button>
+              {signOutAllButton}
             </Card>
+            {deleteAccountCard}
           </>
         )}
 
@@ -161,8 +198,10 @@ export default function AccountPage() {
                 <LogOut size={16} aria-hidden="true" />
                 登出這台裝置
               </Button>
+              {signOutAllButton}
               {wipeButton}
             </Card>
+            {deleteAccountCard}
           </>
         )}
       </main>
@@ -175,6 +214,15 @@ export default function AccountPage() {
         confirmLabel="登出"
         onConfirm={signOut}
       />
+      <ConfirmDialog
+        open={signOutAllOpen}
+        onOpenChange={setSignOutAllOpen}
+        title="登出所有裝置?"
+        description="所有裝置都會登出,包含這一台;各裝置上的資料保留。"
+        confirmLabel="全部登出"
+        onConfirm={signOutAll}
+      />
+      <DeleteAccountDialog open={deleteOpen} onOpenChange={setDeleteOpen} />
       <WipeLocalDialog open={wipeOpen} onOpenChange={setWipeOpen} />
     </>
   );

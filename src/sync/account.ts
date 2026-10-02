@@ -30,6 +30,20 @@ async function useCache(): Promise<void> {
   set(cached ? fromInfo(cached) : { status: "signedOut" });
 }
 
+/** Ends the session through `call`; an already-expired session (401) counts as signed out. */
+async function endSession(call: () => Promise<unknown>): Promise<void> {
+  signingOut = true;
+  try {
+    await call();
+  } catch (err) {
+    if (!(err instanceof ApiError && err.status === 401)) throw err;
+  } finally {
+    signingOut = false;
+  }
+  await settingsRepo.remove(SETTING_KEYS.account);
+  set({ status: "signedOut" });
+}
+
 export const accountStore = {
   get(): AccountState {
     return state;
@@ -81,11 +95,22 @@ export const accountStore = {
   },
 
   async signOut(): Promise<void> {
-    signingOut = true;
+    await endSession(() => api.post("/api/auth/logout"));
+  },
+
+  /** Every device, this one included. Local data stays. */
+  async signOutAll(): Promise<void> {
+    await endSession(() => api.post("/api/auth/logout-all"));
+  },
+
+  /**
+   * Deletes the server account; local data stays. Unlike signing out, a 401 is a failure: nothing
+   * was deleted, so it is thrown (the store is already signedOut through the 401 handler).
+   */
+  async deleteAccount(): Promise<void> {
+    signingOut = true; // other requests may 401 while the account disappears; that is not an expiry
     try {
-      await api.post("/api/auth/logout");
-    } catch (err) {
-      if (!(err instanceof ApiError && err.status === 401)) throw err;
+      await api.delete("/api/me");
     } finally {
       signingOut = false;
     }

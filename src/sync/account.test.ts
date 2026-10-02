@@ -194,4 +194,44 @@ describe("accountStore", () => {
       await expect(accountStore.signInWithPasskey()).rejects.toBeInstanceOf(NetworkError);
     });
   });
+
+  it("signOutAll posts to logout-all and ends up signed out with the cache cleared", async () => {
+    const fetchMock = vi.fn(async (url: string) => (url === "/api/auth/logout-all" ? new Response(null, { status: 204 }) : json(ready)));
+    vi.stubGlobal("fetch", fetchMock);
+    await accountStore.refresh();
+    await accountStore.signOutAll();
+    expect(accountStore.get().status).toBe("signedOut");
+    expect(await settingsRepo.get(SETTING_KEYS.account, null)).toBeNull();
+    expect(fetchMock.mock.calls.some(([url]) => url === "/api/auth/logout-all")).toBe(true);
+    expect(toast.error).not.toHaveBeenCalled();
+  });
+
+  it("deleteAccount sends DELETE /api/me and ends up signed out without the expiry toast", async () => {
+    const fetchMock = vi.fn(async (url: string, init?: RequestInit) => (url === "/api/me" && init?.method === "DELETE" ? new Response(null, { status: 204 }) : json(ready)));
+    vi.stubGlobal("fetch", fetchMock);
+    cleanup = accountStore.init();
+    await vi.waitFor(() => expect(accountStore.get().status).toBe("ready"));
+    await accountStore.deleteAccount();
+    expect(accountStore.get().status).toBe("signedOut");
+    expect(await settingsRepo.get(SETTING_KEYS.account, null)).toBeNull();
+    expect(toast.error).not.toHaveBeenCalled();
+  });
+
+  it("deleteAccount does not report success when the session had already expired", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => json(ready)));
+    cleanup = accountStore.init();
+    await vi.waitFor(() => expect(accountStore.get().status).toBe("ready"));
+    vi.stubGlobal("fetch", vi.fn(async () => json({ error: "unauthorized" }, 401)));
+    await expect(accountStore.deleteAccount()).rejects.toMatchObject({ status: 401 });
+    expect(accountStore.get().status).toBe("signedOut");
+  });
+
+  it("deleteAccount keeps the account when the request fails", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => json(ready)));
+    await accountStore.refresh();
+    vi.stubGlobal("fetch", vi.fn(async () => { throw new TypeError("offline"); }));
+    await expect(accountStore.deleteAccount()).rejects.toBeInstanceOf(NetworkError);
+    expect(accountStore.get().status).toBe("ready");
+    expect(await settingsRepo.get(SETTING_KEYS.account, null)).toEqual(ready);
+  });
 });
