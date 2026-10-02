@@ -1,5 +1,7 @@
+import { addDays, addYears } from "date-fns";
 import { z } from "zod";
 import type { NewSchedule, Schedule, ScheduleRule, Weekday } from "@/data/types";
+import { dayKey, fromDayKey } from "@/domain/time";
 
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
 const TIME = /^\d{2}:\d{2}$/;
@@ -125,6 +127,19 @@ export function toFormValues(s: Schedule): ScheduleFormValues {
     alert: alertOption(s.alertMinutesBefore),
     active: s.active,
   };
+}
+
+/**
+ * Form values for the reminder offered after a record is saved. `from` is the record's local day.
+ * Returns null when `from` is not a real date (it comes from the URL).
+ */
+export function suggestedScheduleForm(input: { petId: string; recordType: string; title: string; repeat: "monthly" | "yearly"; from: string }): ScheduleFormValues | null {
+  if (!DAY.test(input.from)) return null;
+  const day = fromDayKey(input.from);
+  if (dayKey(day) !== input.from) return null; // e.g. 2026-02-31 rolls over to March
+  const base = { ...EMPTY_SCHEDULE_FORM, petId: input.petId, recordType: input.recordType, title: input.title };
+  if (input.repeat === "monthly") return { ...base, kind: "monthly", dayOfMonth: day.getDate(), startDate: dayKey(addDays(day, 1)) };
+  return { ...base, kind: "yearly", startDate: dayKey(addYears(day, 1)) };
 }
 
 /** A once schedule runs on its own date only: startDate = that date, no endDate. */

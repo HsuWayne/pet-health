@@ -3,7 +3,7 @@ import { useLiveQuery } from "dexie-react-hooks";
 import { Plus, Trash2 } from "lucide-react";
 import { type RefObject, useEffect, useRef, useState } from "react";
 import { Controller, useFieldArray, useForm } from "react-hook-form";
-import { useNavigate, useParams } from "react-router";
+import { useNavigate, useParams, useSearchParams } from "react-router";
 import { toast } from "sonner";
 import { TopBar } from "@/app/TopBar";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
@@ -31,6 +31,7 @@ import {
   RULE_KIND_LABEL,
   type ScheduleFormValues,
   scheduleFormSchema,
+  suggestedScheduleForm,
   toFormValues,
   toNewSchedule,
   toSchedulePatch,
@@ -75,6 +76,7 @@ function TemplateSection({ def, species, initialPayload, formRef, open, onToggle
 function ScheduleFormBody({ scheduleId }: { scheduleId: string | undefined }) {
   const navigate = useNavigate();
   const isEdit = Boolean(scheduleId);
+  const [params] = useSearchParams();
   const { pets, pet: currentPet, loading: petsLoading } = useCurrentPet();
   const schedule = useLiveQuery(
     () => (scheduleId ? scheduleRepo.get(scheduleId).then((s) => (s && !s.deletedAt ? s : null)) : Promise.resolve(undefined)),
@@ -101,8 +103,15 @@ function ScheduleFormBody({ scheduleId }: { scheduleId: string | undefined }) {
     }
     if (petsLoading) return;
     loadedRef.current = true;
-    form.reset({ ...EMPTY_SCHEDULE_FORM, petId: currentPet?.id ?? pets[0]?.id ?? "", startDate: dayKey(new Date()) });
-  }, [isEdit, schedule, petsLoading, currentPet, pets, form]);
+    // Opened from the "建立提醒" prompt after saving a record: prefill pet, type and repeat.
+    const suggestedDef = getRecordType(params.get("type") ?? "");
+    const suggestedPet = pets.find((p) => p.id === params.get("petId"));
+    const suggested =
+      suggestedDef?.suggestSchedule && suggestedPet
+        ? suggestedScheduleForm({ petId: suggestedPet.id, recordType: suggestedDef.code, title: suggestedDef.label, repeat: suggestedDef.suggestSchedule, from: params.get("from") ?? "" })
+        : null;
+    form.reset(suggested ?? { ...EMPTY_SCHEDULE_FORM, petId: currentPet?.id ?? pets[0]?.id ?? "", startDate: dayKey(new Date()) });
+  }, [isEdit, schedule, petsLoading, currentPet, pets, form, params]);
 
   const values = form.watch();
   const pet = pets.find((p) => p.id === values.petId);

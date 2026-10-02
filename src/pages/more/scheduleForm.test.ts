@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Schedule } from "@/data/types";
-import { EMPTY_SCHEDULE_FORM, type ScheduleFormValues, scheduleFormSchema, toFormValues, toNewSchedule, toSchedulePatch } from "./scheduleForm";
+import { EMPTY_SCHEDULE_FORM, type ScheduleFormValues, scheduleFormSchema, suggestedScheduleForm, toFormValues, toNewSchedule, toSchedulePatch } from "./scheduleForm";
 
 const base: ScheduleFormValues = { ...EMPTY_SCHEDULE_FORM, petId: "p1", recordType: "medication", title: " 心絲蟲藥 ", startDate: "2026-09-23" };
 const messages = (v: unknown) => {
@@ -118,5 +118,29 @@ describe("toFormValues", () => {
     const v = toFormValues(s);
     expect([v.kind, v.dayOfMonth]).toEqual(["monthly", 31]);
     expect(toNewSchedule(v).rule).toEqual(s.rule);
+  });
+});
+
+describe("suggestedScheduleForm", () => {
+  const input = { petId: "p1", recordType: "deworming", title: "驅蟲" };
+
+  it("monthly: same day of month, starting the day after the record", () => {
+    const v = suggestedScheduleForm({ ...input, repeat: "monthly", from: "2026-10-02" });
+    expect(v).toMatchObject({ petId: "p1", recordType: "deworming", title: "驅蟲", kind: "monthly", dayOfMonth: 2, startDate: "2026-10-03", time: "09:00" });
+    expect(toNewSchedule(v!).rule).toEqual({ kind: "monthly", dayOfMonth: 2, time: "09:00" });
+    expect(suggestedScheduleForm({ ...input, repeat: "monthly", from: "2026-01-31" })).toMatchObject({ dayOfMonth: 31, startDate: "2026-02-01" });
+  });
+
+  it("yearly: first reminder one year after the record", () => {
+    const v = suggestedScheduleForm({ ...input, repeat: "yearly", from: "2026-10-02" });
+    expect(v).toMatchObject({ kind: "yearly", startDate: "2027-10-02" });
+    expect(toNewSchedule(v!).rule).toEqual({ kind: "monthly", dayOfMonth: 2, time: "09:00", everyMonths: 12 });
+    expect(suggestedScheduleForm({ ...input, repeat: "yearly", from: "2028-02-29" })).toMatchObject({ startDate: "2029-02-28" });
+  });
+
+  it("returns null for a date that is not real", () => {
+    expect(suggestedScheduleForm({ ...input, repeat: "monthly", from: "" })).toBeNull();
+    expect(suggestedScheduleForm({ ...input, repeat: "monthly", from: "abc" })).toBeNull();
+    expect(suggestedScheduleForm({ ...input, repeat: "yearly", from: "2026-02-31" })).toBeNull();
   });
 });
