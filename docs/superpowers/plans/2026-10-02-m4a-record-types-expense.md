@@ -2928,7 +2928,7 @@ git commit -m "docs: M4-A planning doc, project rules and execution log"
 
 - **預填的驅蟲提醒改成每 3 個月時,第一次提醒落在紀錄隔天、日期也偏一天。** spec §4(起始日為隔天)與 §5(每 N 月跟著起始日)相撞。修法:新增 `suggestedStartDate`,由提示進入表單後,只要使用者沒自己改過起始日,起始日會隨週期重算成「紀錄日加一個週期」。測試:`scheduleForm.test.ts` 的 `suggestedStartDate` 兩個案例先失敗後通過,另加一個 e2e。spec §4 已補上這條規則。
 
-Minor(未修,留給之後決定):
+Minor(審查當下未修;使用者要求全修,已於 2026-10-02 修完,見本節最後的「Minor 修正」):
 
 1. 記帳頁切換月份或檢視時,新查詢回來前會閃一下上一個期間的數字(`useLiveQuery` 保留舊結果)。
 2. 朋友名字已滿 10 個或重複時,失焦會靜默丟掉草稿,沒有訊息。
@@ -2949,3 +2949,20 @@ Minor(未修,留給之後決定):
 
 - 部署(連同 M4-0;回滾目標 `65fc3f38`)。部署前跑一次 `npx wrangler deploy --dry-run`:`buildIcs.ts` 現在引用 `src/domain/schedule/occurrences.ts`,Worker 會多打包 `date-fns`,`npm run build` 不含 Worker 打包,這點沒有驗證過。
 - 手機驗收(spec §1.3 第 2–8 項)。
+
+### Minor 修正(2026-10-02,使用者要求八項全修)
+
+| # | 修法 | 測試 |
+|---|---|---|
+| 1 | `useExpenses` 的查詢結果帶查詢鍵,對不上目前期間就回 `undefined`;總額在載入中顯示「…」 | `useExpenses.test.tsx`(先失敗後通過) |
+| 2 | 朋友名字滿 10 個時輸入框與「加入」鈕停用,提示「最多 10 個」 | e2e |
+| 3 | 點建議名字不讓輸入框失焦,並清掉打到一半的字 | e2e |
+| 4 | 失焦與 Enter 直接讀輸入框的值,不依賴重繪 | 既有 e2e |
+| 5 | `barPercent`:有支出的月份長條至少 4% | `expense.test.ts`(先失敗後通過) |
+| 6 | `joint.tsx` 的 `LIMP_LABELS`、`LIMBS` 取消 export | typecheck |
+| 7 | `scheduleEnded`:已過結束日或已過期的單次排程不再擋提示 | `occurrences.test.ts`(先失敗後通過)、e2e |
+| 8 | 新增提醒頁以查詢字串當 key,已在該頁時點提示也會套用預填 | e2e(拿掉修正後確認會失敗) |
+
+三個新的 e2e 在 UI 修正前都先看過失敗。檢查結果:typecheck 無錯、單元 489、build 成功、e2e 68。
+
+第 8 項的 e2e 用 `history.pushState` 加 `popstate` 切到新增提醒頁:從「更多」一路點連結過去時 toast 已不在畫面上(原因沒有查),所以實際上使用者很難遇到這個情境。
