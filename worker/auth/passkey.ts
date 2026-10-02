@@ -180,7 +180,8 @@ passkeyAuthRoutes.post("/verify", async (c) => {
   } catch (err) {
     return failed(c, err);
   }
-  await c.env.DB.prepare("UPDATE passkeys SET counter = ?, last_used_at = ? WHERE credential_id = ?").bind(newCounter, nowIso(), row.credential_id).run();
+  // `<=`, not `<`: synced passkeys report 0 for ever. Of two concurrent sign-ins, the older counter never overwrites the newer.
+  await c.env.DB.prepare("UPDATE passkeys SET counter = ?, last_used_at = ? WHERE credential_id = ? AND counter <= ?").bind(newCounter, nowIso(), row.credential_id, newCounter).run();
   const sessionId = await createSession(c.env.DB, row.id);
   setSessionCookie(c, sessionId);
   return c.json(await loadAccount(c.env, { id: row.id, email: row.email, displayName: row.display_name, householdId: row.household_id, joinedAt: row.joined_at, sessionId }));
