@@ -3,7 +3,7 @@ import { requireHousehold, requireSession } from "../auth/session";
 import type { AppEnv } from "../env";
 import { nowIso, randomToken } from "../lib/ids";
 import { inviteManageRoutes } from "./invites";
-import { cleanName, createHousehold } from "./model";
+import { cleanName, createHousehold, householdTeardown, SOLE_MEMBER } from "./model";
 
 async function memberCount(db: D1Database, householdId: string): Promise<number> {
   const row = await db.prepare("SELECT count(*) AS n FROM users WHERE household_id = ?").bind(householdId).first<{ n: number }>();
@@ -41,14 +41,13 @@ householdRoutes.delete("/", requireHousehold, async (c) => {
   const user = c.get("user");
   const hid = user.householdId!;
   if ((await memberCount(c.env.DB, hid)) > 1) return c.json({ error: "not_last_member" }, 409);
-  await c.env.DB.batch([
-    c.env.DB.prepare("UPDATE photos SET deleted_at = ? WHERE household_id = ?").bind(nowIso(), hid),
-    c.env.DB.prepare("DELETE FROM sync_rows WHERE household_id = ?").bind(hid),
-    c.env.DB.prepare("DELETE FROM sync_unique WHERE household_id = ?").bind(hid),
-    c.env.DB.prepare("DELETE FROM invites WHERE household_id = ? OR (household_id IS NULL AND created_by = ?)").bind(hid, user.id),
-    c.env.DB.prepare("UPDATE users SET household_id = NULL, joined_at = NULL WHERE household_id = ?").bind(hid),
-    c.env.DB.prepare("DELETE FROM households WHERE id = ?").bind(hid),
+  const teardown = householdTeardown(c.env.DB, hid, user.id, nowIso());
+  const results = await c.env.DB.batch([
+    ...teardown,
+    c.env.DB.prepare(`UPDATE users SET household_id = NULL, joined_at = NULL WHERE household_id = ? AND ${SOLE_MEMBER}`).bind(hid, hid, user.id),
   ]);
+  // Someone joined between the count and the batch: every statement was a no-op.
+  if (results[teardown.length - 1].meta.changes === 0) return c.json({ error: "not_last_member" }, 409);
   return c.body(null, 204);
 });
 

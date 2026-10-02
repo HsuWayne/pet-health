@@ -1,5 +1,6 @@
 import { Hono } from "hono";
 import { decodeBase64Url } from "../src/domain/ics/base64url";
+import { deleteAccount, logoutAll } from "./auth/account";
 import { googleCallback, googleStart } from "./auth/google";
 import { passkeyAuthRoutes, passkeyRoutes } from "./auth/passkey";
 import { authRateLimit } from "./auth/rateLimit";
@@ -21,6 +22,7 @@ export function createApp(): App {
   app.use("/api/auth/*", authRateLimit);
   app.use("/api/invites/*", authRateLimit);
   app.get("/api/me", requireSession, async (c) => c.json(await loadAccount(c.env.DB, c.get("user"))));
+  app.delete("/api/me", requireSession, deleteAccount);
   app.route("/api/households", householdRoutes);
   app.route("/api/invites", invitePublicRoutes);
   app.route("/api/sync", syncRoutes);
@@ -34,6 +36,7 @@ export function createApp(): App {
     clearSessionCookie(c);
     return c.body(null, 204);
   });
+  app.post("/api/auth/logout-all", requireSession, logoutAll);
 
   // M2: stateless echo for guests; the whole calendar travels in the query string.
   app.get("/ics", (c) => {
