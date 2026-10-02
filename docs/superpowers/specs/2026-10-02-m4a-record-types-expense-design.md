@@ -53,13 +53,13 @@
 
 每個型別一個檔案放 `src/record-types/`,在 `index.ts` 註冊,各有 schema 與 summary 的單元測試。可選欄位沒有值時省略屬性。
 
-| code | 標籤 | 分類 | payload | 預設物種 | summary 範例 |
+| code | 標籤 | 分類 | payload | 預設物種 | summary 範例(卡片上接在標籤後面) |
 |---|---|---|---|---|---|
-| `bedding_wash` | 洗寢具 | grooming | 無(`Form: null`) | dog, cat | 「洗寢具」 |
-| `deworming` | 驅蟲 | medical | `product?`(≤ 40 字) | dog, cat | 「驅蟲 · 一錠除」 |
-| `rabies_vaccine` | 狂犬病疫苗 | medical | `product?` | dog, cat | 「狂犬病疫苗」 |
-| `combo_vaccine` | 多合一疫苗 | medical | `product?` | dog, cat | 「多合一疫苗 · 八合一」 |
-| `joint` | 關節 | health | `limpScore` 0–3、`affectedLimbs: string[]` | dog | 「跛行 輕微 · 左後、右後」 |
+| `bedding_wash` | 洗寢具 | grooming | 無(`Form: null`) | dog, cat | 「已清洗」 |
+| `deworming` | 驅蟲 | medical | `product?`(≤ 40 字) | dog, cat | 「一錠除」;沒填產品時「已完成」 |
+| `rabies_vaccine` | 狂犬病疫苗 | medical | `product?` | dog, cat | 「已完成」 |
+| `combo_vaccine` | 多合一疫苗 | medical | `product?` | dog, cat | 「八合一」 |
+| `joint` | 關節 | health | `limpScore` 0–3、`affectedLimbs: string[]` | dog | 「跛行 輕微 · 左後、右後」;0 分時「正常」 |
 | `condition` | 精神食慾 | health | `appetite` 1–3、`energy` 1–3、`vomitCount`(整數 0–20)、`other?`(≤ 100 字) | dog, cat | 「食慾 正常 · 精神 差 · 嘔吐 2 次」 |
 | `friend` | 朋友 | activity | `names: string[]`(1 到 10 個,每個 ≤ 20 字) | dog | 「和 麻糬、小黑 玩」 |
 | `expense` | 支出 | activity | `amount`(整數 1–9,999,999)、`category`、`item?`(≤ 40 字) | dog, cat | 「食物 · 飼料 $1,200」 |
@@ -70,8 +70,8 @@
 - 驅蟲與兩個疫苗型別共用一個產生器(同檔內的 `productType(code, label, icon)`),避免三份相同的表單。
 - `joint.limpScore` 標籤:0 正常、1 輕微、2 明顯、3 不敢著地;用現有 `ScalePicker` 或 `ChoiceChips`。`affectedLimbs` 代碼 `lf / rf / lh / rh`(左前/右前/左後/右後),用 `ToggleChips`;`limpScore` 為 0 時可以不選,大於 0 時至少選一個。
 - `condition.appetite` / `energy` 標籤:1 差、2 普通、3 正常;預設 3、3、`vomitCount` 0。`vomitCount` 為 0 時 summary 不顯示嘔吐。
-- `friend.names`:文字輸入加「加入」鈕,已加入的以可移除的 chip 顯示;輸入框下方列出以前記過的名字(最近 50 筆 friend 紀錄的不重複名字,跨寵物),點一下加入。名字來源經新的 `recordRepo.listOfType(type, limit)`(以 `[petId+type+occurredAt]` 索引逐寵物查詢後合併)與 hook `useFriendNames`;表單元件不直接碰 repo 以外的資料層。
-- `expense.category` 代碼與標籤:`food` 食物、`medical` 醫療、`grooming` 美容、`supplies` 用品、`other` 其他;export `EXPENSE_CATEGORIES` 供記帳頁共用。金額欄位沿用 `vetVisit.tsx` 的 `toIntOrUndefined` 寫法,表單預設留空。
+- `friend.names`:文字輸入加「加入」鈕,已加入的以可移除的 chip 顯示;輸入框下方列出以前記過的名字(最近 50 筆 friend 紀錄的不重複名字,跨寵物),點一下加入。名字來源經新的 `recordRepo.listOfType(petIds, type, limit)`(以 `[petId+type+occurredAt]` 索引逐寵物查詢後合併)與 hook `useFriendNames`。輸入框失焦時把還沒按「加入」的名字自動加入,避免打了字直接按儲存而漏記。
+- `expense.category` 代碼與標籤:`food` 食物、`medical` 醫療、`grooming` 美容、`supplies` 用品、`other` 其他;定義在 `src/domain/expense/categories.ts`(`EXPENSE_CATEGORIES`),型別檔與記帳頁共用。金額欄位沿用 `vetVisit.tsx` 的 `toIntOrUndefined` 寫法,表單預設留空。
 - `grooming.shampoo`:選填、≤ 40 字,只在 `items` 含 `bath` 時顯示;取消勾選洗澡後存檔時不帶 `shampoo`。summary 在洗澡後加括號,例如「洗澡(低敏洗劑)、剪指甲 · 某某店」。
 - 新型別預設都不進快速記錄(`defaultQuickTypes` 不改);使用者可在快速記錄設定自己開。
 - `vetVisit.tsx` 的註解改成說明費用由記帳頁讀取時推導。
@@ -113,12 +113,12 @@ export interface ExpenseRow {
   occurredAt: string;
   amount: number;
   category: ExpenseCategory;
-  label: string; // expense: item ?? 分類標籤;vet_visit: clinic 或 reason
+  label: string; // expense: item(沒填為空字串);vet_visit: clinic
   source: "expense" | "vet_visit";
 }
 toExpenseRows(records: PetRecord[]): ExpenseRow[]      // 新到舊;vet_visit 只收 cost > 0,歸 medical;payload 不合 schema 的略過
 monthSummary(rows): { total: number; byCategory: Record<ExpenseCategory, number> }
-yearSummary(rows, year): { total; byCategory; byMonth: number[] /* 12 格 */ }
+yearSummary(rows, year): { total; byCategory; byMonth: number[] /* 12 格 */ }   // 不在該年的列略過
 ```
 
 - 月與年的界線用本機時區;在 `src/domain/time.ts` 加 `monthRangeIso(year, month)` 與 `yearRangeIso(year)`,與現有 `dayRangeIso` 同一寫法。
@@ -135,7 +135,7 @@ yearSummary(rows, year): { total; byCategory; byMonth: number[] /* 12 格 */ }
 - 頂部沿用 `useCurrentPet` 與 `PetSwitcher`(與首頁、行事曆同一個選擇狀態,含「全部」)。
 - 「月 / 年」切換;期間切換列(‹ 2026 年 10 月 ›),預設本月/今年。狀態放頁面內,不進網址。
 - **月檢視**:當月總額;五個分類各一列(金額加比例橫條,金額為 0 的分類不顯示);明細清單(日期、分類、label、金額;「全部」模式加寵物名)。點明細以 `useRecordSheet().openEdit` 開該筆紀錄(看診支出開的就是看診紀錄)。
-- **年檢視**:全年總額;12 根月份長條(純 CSS 高度比例加顏色 token,最高月為 100%,每根是 ≥ 44px 寬的按鈕,`aria-label` 帶月份與金額),點了切到該月的月檢視;全年分類合計。
+- **年檢視**:全年總額;12 個月份長條排成兩列各 6 個月(375px 寬放不下 12 個 44px 的按鈕;純 CSS 高度比例加顏色 token,最高月為 100%,每格是 ≥ 44px 的按鈕,`aria-label` 帶月份與金額),點了切到該月的月檢視;全年分類合計。
 - 右下 `Fab` 新增支出:`openCreate("expense", petId)`;「全部」模式比照 `RecordSheetProvider` 既有邏輯讓使用者在表單內選寵物。
 - 沒有寵物、或期間內沒有支出時顯示 `EmptyState`。
 - 金額顯示 `$` 加千分位(`toLocaleString("zh-TW")`);顏色只用 token;底部留出 Tab 列與 safe area。
