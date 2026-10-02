@@ -856,10 +856,13 @@ Expected: 前 50 個左右是 200,之後是 429;D1 查詢的 `live` 是 50(併�
 
 - `runDailySweeps` 用 `allSettled` 後清理失敗不再出現在 Workers log(改動前 `waitUntil` 的 promise reject 會留紀錄)。改成對每個 rejected 結果 `console.error("daily sweep failed:", reason)`;新測試 `logs a sweep that fails and still finishes the other one` RED → GREEN。
 
+使用者決定合併前先修兩項 Minor(各一個 e2e,RED → GREEN):
+
+- Passkey 登入的 429 提示改成「嘗試次數太多,請稍後再試」(上限的名額最久要 5 分鐘才釋出,不再寫死一分鐘;Google 登入被限流的橫幅仍是一分鐘)。
+- `PasskeyCard` 清單載入失敗時,錯誤文字旁多一個「重試」鈕,不必離開帳號頁。
+
 留作已知項目(Minor,未修):
 
-- 上限觸發的 429 沿用「請一分鐘後再試」,實際最久要等 5 分鐘(challenge TTL)。
-- `PasskeyCard` 清單載入失敗後註冊鈕停用,要離開帳號頁再回來才會重試(沒有站內重試)。
 - e2e 對「進行中按 Esc 關不掉」的斷言偏弱(緊接著 `toBeVisible`);真正守住的是取消鈕停用那一行。
 - 沒有「取消 Face ID 系統視窗」「verify 失敗」後按鈕恢復的 e2e(三條路徑共用同一個 `finally`)。
 - `DELETE /api/me` 沒有逾時;請求掛住期間對話框關不掉,要等瀏覽器逾時。
@@ -867,15 +870,15 @@ Expected: 前 50 個左右是 200,之後是 429;D1 查詢的 `live` 是 50(併�
 
 已接受(spec 已載明):持續灌爆可讓 Face ID 登入長期不可用(Google 登入不受影響);上限先數再寫非原子;併發登入的計數器分支沒有測試。
 
-### 最終關卡(修正後)
+### 最終關卡(兩項 Minor 修正後)
 
 ```
 npm run typecheck   → 兩個 tsc 專案無錯誤
 npm run test        → Test Files 78 passed (78) / Tests 437 passed (437)
-npm run build       → ✓ built in 430ms
-npm run test:e2e    → 47 passed (30.4s)
+npm run build       → ✓ built in 455ms
+npm run test:e2e    → 49 passed (32.2s)
 ```
 
 ### 部署與驗收
 
-(待填:合併 commit、部署版本、上限的線上驗證、iPhone Face ID 驗收。)
+2026-10-02 合併回 main。使用者決定**先不部署**:線上仍是 `65fc3f38`(M3-C)。下次部署時補做 Task 5 的 Step 7 到 9(上限的線上驗證、iPhone Face ID 驗收)。
