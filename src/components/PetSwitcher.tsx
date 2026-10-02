@@ -8,13 +8,15 @@ interface PetSwitcherProps {
   pets: Pet[];
   selection: string;
   onSelect: (id: string) => void;
+  /** The report is always for one pet. */
+  hideAll?: boolean;
 }
 
-export function PetSwitcher({ pets, selection, onSelect }: PetSwitcherProps) {
+export function PetSwitcher({ pets, selection, onSelect, hideAll = false }: PetSwitcherProps) {
   const item = "flex min-w-11 cursor-pointer flex-col items-center gap-1 rounded-card px-1 py-1 transition-colors";
   return (
     <div className="-mx-4 flex gap-3 overflow-x-auto px-4 py-2" role="group" aria-label="切換寵物">
-      {pets.length > 1 && (
+      {!hideAll && pets.length > 1 && (
         <button type="button" aria-pressed={selection === ALL_PETS} onClick={() => onSelect(ALL_PETS)} className={item}>
           <span
             className={`flex size-14 items-center justify-center rounded-pill border-2 font-heading text-sm ${

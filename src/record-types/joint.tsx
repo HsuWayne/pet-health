@@ -7,7 +7,7 @@ import { ToggleChips } from "@/components/form/ToggleChips";
 import { payloadError } from "@/components/form/formUtils";
 import type { RecordFormProps, RecordTypeDef } from "./types";
 
-const LIMP_LABELS = ["正常", "輕微", "明顯", "不敢著地"];
+export const LIMP_LABELS = ["正常", "輕微", "明顯", "不敢著地"];
 const LIMBS = [
   { code: "lf", label: "左前" },
   { code: "rf", label: "右前" },
@@ -15,6 +15,10 @@ const LIMBS = [
   { code: "rh", label: "右後" },
 ];
 const limbLabelByCode = new Map(LIMBS.map((l) => [l.code, l.label] as const));
+
+export function limbLabel(code: string): string {
+  return limbLabelByCode.get(code) ?? code;
+}
 
 const schema = z
   .object({
@@ -69,7 +73,7 @@ export const jointType: RecordTypeDef<JointPayload> = {
   summary: (r) => {
     const p = r.payload as JointPayload;
     if (p.limpScore === 0) return "正常";
-    const limbs = p.affectedLimbs.map((code) => limbLabelByCode.get(code) ?? code).join("、");
+    const limbs = p.affectedLimbs.map(limbLabel).join("、");
     return `跛行 ${LIMP_LABELS[p.limpScore] ?? p.limpScore} · ${limbs}`;
   },
 };
