@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { expect, test, type Locator, type Page } from "@playwright/test";
 
 async function createPet(page: Page, name: string, species: "狗" | "貓" = "狗") {
@@ -86,4 +87,28 @@ test("the report is for one pet: no 全部 choice, and the first pet shows when 
 
   await switcher.getByRole("button", { name: "小白" }).click();
   await expect(section(page, "體重").getByRole("button", { name: /期間內沒有紀錄/ })).toBeVisible();
+});
+
+test("the long image holds only the open sections", async ({ page }) => {
+  await seed(page);
+  await page.goto("/report");
+  const exportButton = page.getByRole("button", { name: "輸出長圖" });
+  // PNG header: bytes 16-19 are the width, 20-23 the height.
+  const size = (png: Buffer) => ({ width: png.readUInt32BE(16), height: png.readUInt32BE(20) });
+
+  const [first] = await Promise.all([page.waitForEvent("download"), exportButton.click()]);
+  expect(first.suggestedFilename()).toMatch(/^小黑-報告-\d{8}_\d{8}\.png$/);
+  const full = readFileSync((await first.path())!);
+  expect(full.subarray(1, 4).toString()).toBe("PNG");
+  expect(size(full).width).toBe(780);
+  await expect(exportButton).toBeEnabled();
+  await expect(page.getByText("小黑 健康報告")).toHaveCount(0);
+
+  await section(page, "食物").getByRole("button").click();
+  const [second] = await Promise.all([page.waitForEvent("download"), exportButton.click()]);
+  expect(size(readFileSync((await second.path())!)).height).toBeLessThan(size(full).height);
+
+  await expect(exportButton).toBeEnabled();
+  await section(page, "體重").getByRole("button").click();
+  await expect(exportButton).toBeDisabled();
 });

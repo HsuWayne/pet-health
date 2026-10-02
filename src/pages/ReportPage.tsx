@@ -100,7 +100,7 @@ export default function ReportPage() {
           </div>
         )}
 
-        {range && data && <ReportBody key={`${viewPet.id}|${range.from}|${range.to}`} data={data} range={range} />}
+        {range && data && <ReportBody key={`${viewPet.id}|${range.from}|${range.to}`} pet={viewPet} data={data} range={range} />}
 
         <p className="text-xs text-muted-foreground">{MEDICAL_DISCLAIMER}</p>
       </main>
