@@ -518,6 +518,8 @@ pet-health-backup-2026-09-17.zip
 
 ### M4 報告與記帳(約 2 週)
 
+2026-10-02 拆成三段,各自有設計文件與計畫:M4-0 補強 M3-C 遺留問題(`docs/superpowers/specs/2026-10-02-m4-0-m3c-hardening-design.md`);M4-A 補齊型別與記帳;M4-B 報告頁與長圖。
+
 範圍:報告頁五區塊(皮膚、食物、關節、體重、用藥)、體重與搔癢趨勢圖、食物與皮膚時間點對照(附「僅為時間點比對,非因果判定」文字)、長圖輸出經 Web Share;記帳 Tab;補齊其餘型別:bath(含洗劑)、nail_trim、ear_clean、brushing、bedding_wash、heartworm、rabies_vaccine、combo_vaccine、joint、condition、friend、expense。
 
 驗收:選近 90 天輸出長圖,用 LINE 傳給自己,圖片可讀(S4)。

@@ -839,4 +839,43 @@ Expected: 前 50 個左右是 200,之後是 429;D1 查詢的 `live` 是 50(併�
 
 ## 執行紀錄
 
-(執行時填寫:每個任務的 commit、關卡輸出、部署版本、驗收結果。)
+### 實作(2026-10-02,inline 執行,分支 `fix/m3c-hardening`)
+
+| Task | commit | 備註 |
+|---|---|---|
+| 1 challenge 上限 | `49e0999` | RED:`expected 3 to be NaN`(常數未匯出)→ GREEN 13/13 |
+| 2 callback 導回、計數器條件 | `d5eb1a5` | RED:`expected 429 to be 302` → GREEN;兩個補測直接通過;把 `<=` 暫改成 `<` 時 Bo 的測試失敗,確認測試有效 |
+| 3 `runDailySweeps` | `41f30d4` | RED:找不到 `../cron` → GREEN |
+| 4 帳號頁修正與 e2e | `575fb46` | RED:新增 8 個 e2e 中 3 個失敗(三個 `toBeDisabled`)、5 個補測通過,與預期一致 → GREEN 47/47 |
+
+計畫照寫執行,沒有偏離(無 Ruling)。
+
+### 整體審查與修正
+
+新 context 的審查(`de6b885..575fb46`):沒有 Critical;Important 一項,已修:
+
+- `runDailySweeps` 用 `allSettled` 後清理失敗不再出現在 Workers log(改動前 `waitUntil` 的 promise reject 會留紀錄)。改成對每個 rejected 結果 `console.error("daily sweep failed:", reason)`;新測試 `logs a sweep that fails and still finishes the other one` RED → GREEN。
+
+留作已知項目(Minor,未修):
+
+- 上限觸發的 429 沿用「請一分鐘後再試」,實際最久要等 5 分鐘(challenge TTL)。
+- `PasskeyCard` 清單載入失敗後註冊鈕停用,要離開帳號頁再回來才會重試(沒有站內重試)。
+- e2e 對「進行中按 Esc 關不掉」的斷言偏弱(緊接著 `toBeVisible`);真正守住的是取消鈕停用那一行。
+- 沒有「取消 Face ID 系統視窗」「verify 失敗」後按鈕恢復的 e2e(三條路徑共用同一個 `finally`)。
+- `DELETE /api/me` 沒有逾時;請求掛住期間對話框關不掉,要等瀏覽器逾時。
+- `/api/auth/google/` 前綴下不存在的子路徑被限流時也回 302(目前只有 start 與 callback)。
+
+已接受(spec 已載明):持續灌爆可讓 Face ID 登入長期不可用(Google 登入不受影響);上限先數再寫非原子;併發登入的計數器分支沒有測試。
+
+### 最終關卡(修正後)
+
+```
+npm run typecheck   → 兩個 tsc 專案無錯誤
+npm run test        → Test Files 78 passed (78) / Tests 437 passed (437)
+npm run build       → ✓ built in 430ms
+npm run test:e2e    → 47 passed (30.4s)
+```
+
+### 部署與驗收
+
+(待填:合併 commit、部署版本、上限的線上驗證、iPhone Face ID 驗收。)
