@@ -11,6 +11,8 @@ import { beddingWashType } from "./beddingWash";
 import { medicationType } from "./medication";
 import { comboVaccineType, dewormingType, rabiesVaccineType } from "./productTypes";
 import { skinType } from "./skin";
+import { jointType } from "./joint";
+import { conditionType } from "./condition";
 import { outingType } from "./outing";
 import { vetVisitType } from "./vetVisit";
 import { noteType } from "./note";
@@ -34,6 +36,8 @@ export { CATEGORY_CLASS, CATEGORY_LABEL } from "./types";
   rabiesVaccineType,
   comboVaccineType,
   skinType,
+  jointType,
+  conditionType,
   outingType,
   vetVisitType,
   noteType,

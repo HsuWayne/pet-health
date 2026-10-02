@@ -132,3 +132,24 @@ test("the shampoo field follows 洗澡 and is dropped when 洗澡 is unticked", 
   await items.getByRole("button", { name: "洗澡" }).click();
   await expect(sheet.getByLabel("洗劑(可留空)")).toHaveValue("");
 });
+
+test("joint needs a limb when limping; condition shows vomiting in the summary", async ({ page }) => {
+  await createPet(page, "小黑");
+  await page.goto("/");
+  await page.getByRole("button", { name: "新增紀錄" }).click();
+  await page.getByRole("button", { name: "關節", exact: true }).click();
+  const sheet = page.getByRole("dialog");
+  await sheet.getByRole("radiogroup", { name: "跛行程度" }).getByRole("radio", { name: "2" }).click();
+  await sheet.getByRole("button", { name: "儲存" }).click();
+  await expect(sheet.getByRole("alert")).toContainText("請選受影響的腳");
+  await sheet.getByRole("group", { name: "受影響的腳" }).getByRole("button", { name: "左後" }).click();
+  await sheet.getByRole("button", { name: "儲存" }).click();
+  await expect(page.getByRole("button", { name: /關節.*跛行 明顯 · 左後/ })).toBeVisible();
+
+  await page.getByRole("button", { name: "新增紀錄" }).click();
+  await page.getByRole("button", { name: "精神食慾", exact: true }).click();
+  await sheet.getByRole("radiogroup", { name: "精神" }).getByRole("radio", { name: "1" }).click();
+  await sheet.getByLabel("嘔吐次數").fill("2");
+  await sheet.getByRole("button", { name: "儲存" }).click();
+  await expect(page.getByRole("button", { name: /精神食慾.*食慾 正常 · 精神 差 · 嘔吐 2 次/ })).toBeVisible();
+});
