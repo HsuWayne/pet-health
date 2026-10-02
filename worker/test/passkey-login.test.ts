@@ -1,7 +1,7 @@
 import type { PublicKeyCredentialRequestOptionsJSON } from "@simplewebauthn/server";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { AccountInfo, PasskeyInfo } from "../../src/domain/sync/types";
-import { CHALLENGE_COOKIE, sweepChallenges } from "../auth/passkey";
+import { CHALLENGE_COOKIE, SIGN_IN_CHALLENGE_MAX, sweepChallenges } from "../auth/passkey";
 import { cookieFrom, createTestEnv, seedUser, sessionCookieFrom, signedInHeaders, type TestEnv } from "./harness";
 import { createSoftAuthenticator, type SoftAuthenticator } from "./softAuthenticator";
 
@@ -119,6 +119,33 @@ describe("passkey sign-in", () => {
   it("a deleted passkey no longer signs in", async () => {
     expect((await t.app.request(`/api/passkeys/${amyKey.id}`, { method: "DELETE", headers: amy }, t.env)).status).toBe(204);
     await expectFailed(await signIn(amyKey, 11));
+  });
+
+  it("stops handing out sign-in challenges once the live ones reach the cap", async () => {
+    await t.db.prepare("DELETE FROM webauthn_challenges").run();
+    const row = (id: string, userId: string | null, expiresAt: string) =>
+      t.db.prepare("INSERT INTO webauthn_challenges (id, challenge, user_id, expires_at) VALUES (?, 'c', ?, ?)").bind(id, userId, expiresAt);
+    await t.db.batch([
+      ...Array.from({ length: SIGN_IN_CHALLENGE_MAX - 1 }, (_, i) => row(`live-${i}`, null, "2999-01-01T00:00:00.000Z")),
+      row("expired", null, "2000-01-01T00:00:00.000Z"), // expired rows do not hold a slot
+      row("registration", "amy", "2999-01-01T00:00:00.000Z"), // neither do registration challenges
+    ]);
+    const rows = async () => (await t.db.prepare("SELECT count(*) AS n FROM webauthn_challenges").first<{ n: number }>())!.n;
+
+    await begin(); // takes the last free slot
+    const full = await rows();
+    expect(full).toBe(SIGN_IN_CHALLENGE_MAX + 2);
+
+    const res = await post("/api/auth/passkey/options", {});
+    expect(res.status).toBe(429);
+    expect(await res.json()).toEqual({ error: "rate_limited" });
+    expect(res.headers.get("set-cookie")).toBeNull();
+    expect(await rows()).toBe(full);
+
+    // A signed-in user can still register while sign-in is capped.
+    expect((await post("/api/passkeys/register/options", amy)).status).toBe(200);
+
+    await t.db.prepare("DELETE FROM webauthn_challenges").run();
   });
 
   it("sweepChallenges removes only expired rows", async () => {
