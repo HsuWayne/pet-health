@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { runDailySweeps } from "../cron";
 import { photoKey } from "../photos/store";
 import { createTestEnv, seedUser, signedInHeaders, type TestEnv } from "./harness";
@@ -29,6 +29,26 @@ describe("runDailySweeps", () => {
 
     const photo = await t.db.prepare("SELECT deleted_at FROM photos WHERE household_id = ? AND id = 'orphan'").bind(hid).first<{ deleted_at: string | null }>();
     expect(photo!.deleted_at).toBe(NOW.toISOString());
+    const { results } = await t.db.prepare("SELECT id FROM webauthn_challenges").all<{ id: string }>();
+    expect(results).toEqual([{ id: "live" }]);
+  });
+
+  it("logs a sweep that fails and still finishes the other one", async () => {
+    await t.db.prepare("INSERT INTO webauthn_challenges (id, challenge, user_id, expires_at) VALUES ('old-2', 'c', NULL, '2026-09-30T19:00:00.000Z')").run();
+    const down = new Error("photo sweep down");
+    // Every statement of the photo sweep names the photos table; the challenge sweep never does.
+    const DB = {
+      prepare: (sql: string) => {
+        if (sql.includes("photos")) throw down;
+        return t.db.prepare(sql);
+      },
+    } as unknown as D1Database;
+    const logged = vi.spyOn(console, "error").mockImplementation(() => {});
+
+    await runDailySweeps({ ...t.env, DB }, NOW);
+
+    expect(logged).toHaveBeenCalledWith("daily sweep failed:", down);
+    logged.mockRestore();
     const { results } = await t.db.prepare("SELECT id FROM webauthn_challenges").all<{ id: string }>();
     expect(results).toEqual([{ id: "live" }]);
   });
