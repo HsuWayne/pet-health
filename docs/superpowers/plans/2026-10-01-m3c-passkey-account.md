@@ -3027,3 +3027,27 @@ git commit -m "docs: M3-C acceptance results"
 
 - `DELETE ... RETURNING` 在 D1 上照計畫寫法可用(`takeChallenge` 使用),不需要退路。
 - 實際採用的套件:`@simplewebauthn/server` 14.0.3(Worker)與 `@simplewebauthn/browser` 14.0.0(客戶端),不用 `nodejs_compat`。
+
+### 整體審查與修正(2026-10-02)
+
+整體審查(`8ef7aaa..f0455cf`)沒有 Critical 或 Important。使用者決定部署前先修掉其中五項,commit `9e83689`(unit 430、e2e 39):
+
+- 每日清理多一步:家庭已不存在的照片標記為待刪,七天後連同 KV 內容清除(上傳與刪除家庭競態留下的孤兒)。
+- Google ID token 必須帶 `email_verified`,否則登入失敗(Email 現在決定誰能不經邀請建家庭)。
+- `endSession` 與 `deleteAccount` 等狀態變成 `signedOut` 才放掉 `signingOut`,不再誤跳「登入已過期」。
+- 離線時按 Passkey 登入顯示「無法連線,請檢查連線後再試」。
+- 規劃文件 §16.3 `sessions` 列的說明更正。
+
+留作已知項目(未修):`PasskeyCard`、`DeleteAccountDialog` 沒有元件測試;有家庭的使用者用 Passkey 登入沒有 Worker 測試;公開的 `/api/auth/passkey/options` 每次請求寫一列 D1;`DeleteAccountDialog` 的成員數是開啟時的快照;`/api/auth/google/callback` 被限流時回 JSON 429;刪除請求進行中仍可關閉對話框。
+
+### 驗收(2026-10-02,版本 `65fc3f38-0cda-47b0-b587-2f3da8f1883e`;回退目標 `de72807c`)
+
+部署後線上確認:`/api/health` 200;未登入的 `DELETE /api/me`、`POST /api/auth/logout-all`、`GET /api/passkeys` 皆 401。
+
+1. iPhone 用 Face ID 登入,同步恢復:通過。
+2. 帳號頁清單顯示 Passkey 與上次使用時間:通過(刪除後不能再登入已在關卡時驗過)。
+3. 桌面按「登出所有裝置」後,iPhone 下一次同步跳「登入已過期」,可再用 Face ID 登入:通過。
+4. 限流:同時 80 個 `POST /api/auth/passkey/options` 得到 66 個 200、14 個 429,下一個請求回 429 `rate_limited`;計數偏寬鬆(同一時間 Google 登入起始請求仍通過),列為已接受的限制。
+- Google 登入(含 `email_verified` 檢查):通過。
+- `/api/me` 的 `canCreateHousehold`:`true`(`ADMIN_EMAILS` 設定正確)。
+- 第 5、6 項(非管理者建家庭、刪除帳號)延後到有第二個 Google 帳號時再驗。
