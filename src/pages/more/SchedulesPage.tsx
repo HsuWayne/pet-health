@@ -20,13 +20,14 @@ import { ruleText } from "@/domain/schedule/ruleText";
 import { useAccount } from "@/hooks/useAccount";
 import { useCurrentPet } from "@/hooks/usePets";
 import { copyText, openWebcal } from "@/platform/calendarOpen";
-import { getRecordType } from "@/record-types";
+import { getRecordType, templateSummary } from "@/record-types";
 import { accountStore } from "@/sync/account";
 
 type Scope = "current" | "all";
 
 function ScheduleRow({ schedule }: { schedule: Schedule }) {
   const def = getRecordType(schedule.recordType);
+  const detail = def && templateSummary(def, schedule.payloadTemplate);
   return (
     <li className="border-b border-border last:border-b-0">
       <Link
@@ -41,6 +42,7 @@ function ScheduleRow({ schedule }: { schedule: Schedule }) {
           </span>
           <span className="block text-sm text-muted-foreground">
             {def?.label ?? "未知型別"} · {ruleText(schedule.rule, schedule.startDate)}
+            {detail && ` · ${detail}`}
           </span>
         </span>
         <ChevronRight size={20} aria-hidden="true" className="text-muted-foreground" />

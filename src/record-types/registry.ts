@@ -1,5 +1,5 @@
 import type { ZodType } from "zod";
-import type { Species } from "@/data/types";
+import type { PetRecord, Species } from "@/data/types";
 import type { RecordTypeDef } from "./types";
 
 const registry = new Map<string, RecordTypeDef>();
@@ -20,6 +20,17 @@ export function listRecordTypes(species?: Species): RecordTypeDef[] {
 
 export function payloadSchemasByCode(): Record<string, ZodType> {
   return Object.fromEntries([...registry.values()].map((d) => [d.code, d.payloadSchema]));
+}
+
+/**
+ * What ticking a schedule with this payloadTemplate would record, as the type's summary;
+ * undefined when there is no template or it no longer fits the type's schema.
+ */
+export function templateSummary(def: RecordTypeDef, template: Record<string, unknown> | undefined): string | undefined {
+  if (!template) return undefined;
+  const parsed = def.payloadSchema.safeParse({ ...def.defaultPayload, ...template });
+  if (!parsed.success) return undefined;
+  return def.summary({ payload: parsed.data } as PetRecord);
 }
 
 /** Test only. */

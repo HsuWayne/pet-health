@@ -12,7 +12,7 @@ import { ALL_PETS } from "@/domain/pet";
 import { fromDayKey } from "@/domain/time";
 import type { TodoItem } from "@/domain/todo/buildTodos";
 import { useTodos } from "@/hooks/useTodos";
-import { getRecordType } from "@/record-types";
+import { getRecordType, templateSummary } from "@/record-types";
 
 interface TodoListProps {
   days: string[];
@@ -77,6 +77,12 @@ export function TodoList({ days, selection, showOverdueGroup }: TodoListProps) {
   };
 
   const petName = (id: string | null) => pets.find((p) => p.id === id)?.name;
+  // What ticking the row would record (the schedule's default content), shown under the title.
+  const detailOf = (item: TodoItem) => {
+    const schedule = schedules.find((s) => s.id === item.scheduleId);
+    const def = schedule && getRecordType(schedule.recordType);
+    return def ? templateSummary(def, schedule.payloadTemplate) : undefined;
+  };
   const groupByPet = selection === ALL_PETS;
 
   // Home mode groups by day: 逾期 keeps only unfinished schedule rows (or ones just ticked this
@@ -105,11 +111,11 @@ export function TodoList({ days, selection, showOverdueGroup }: TodoListProps) {
     <section aria-label="待辦" className="space-y-3">
       {showOverdueGroup ? (
         <>
-          {past.length > 0 && <Group heading="逾期" items={past} groupByPet={groupByPet} petName={petName} showDate onToggle={toggle} onOpen={open} />}
-          {current.length > 0 && <Group heading="今天" items={current} groupByPet={groupByPet} petName={petName} showDate={false} onToggle={toggle} onOpen={open} />}
+          {past.length > 0 && <Group heading="逾期" items={past} groupByPet={groupByPet} petName={petName} detailOf={detailOf} showDate onToggle={toggle} onOpen={open} />}
+          {current.length > 0 && <Group heading="今天" items={current} groupByPet={groupByPet} petName={petName} detailOf={detailOf} showDate={false} onToggle={toggle} onOpen={open} />}
         </>
       ) : (
-        <Group items={items} groupByPet={groupByPet} petName={petName} showDate={false} onToggle={toggle} onOpen={open} />
+        <Group items={items} groupByPet={groupByPet} petName={petName} detailOf={detailOf} showDate={false} onToggle={toggle} onOpen={open} />
       )}
       <ConfirmDialog
         open={confirmItem !== null}
@@ -138,12 +144,13 @@ interface GroupProps {
   items: TodoItem[];
   groupByPet: boolean;
   petName: (id: string | null) => string | undefined;
+  detailOf: (item: TodoItem) => string | undefined;
   showDate: boolean;
   onToggle: Toggle;
   onOpen: Open;
 }
 
-function Group({ heading, items, groupByPet, petName, showDate, onToggle, onOpen }: GroupProps) {
+function Group({ heading, items, groupByPet, petName, detailOf, showDate, onToggle, onOpen }: GroupProps) {
   // Items arrive sorted; buckets keep first-seen pet order. The backup row (petId null) has no sub-heading.
   const buckets = new Map<string | null, TodoItem[]>();
   for (const item of items) {
@@ -160,7 +167,7 @@ function Group({ heading, items, groupByPet, petName, showDate, onToggle, onOpen
           {groupByPet && petId && <h3 className="px-4 pt-2 text-xs font-semibold text-muted-foreground">{petName(petId)}</h3>}
           <ul>
             {list.map((item) => (
-              <Row key={item.key} item={item} showDate={showDate} onToggle={onToggle} onOpen={onOpen} />
+              <Row key={item.key} item={item} detail={detailOf(item)} showDate={showDate} onToggle={onToggle} onOpen={onOpen} />
             ))}
           </ul>
         </div>
@@ -169,7 +176,7 @@ function Group({ heading, items, groupByPet, petName, showDate, onToggle, onOpen
   );
 }
 
-function Row({ item, showDate, onToggle, onOpen }: { item: TodoItem; showDate: boolean; onToggle: Toggle; onOpen: Open }) {
+function Row({ item, detail, showDate, onToggle, onOpen }: { item: TodoItem; detail: string | undefined; showDate: boolean; onToggle: Toggle; onOpen: Open }) {
   if (item.kind === "backup") {
     const tone = item.tone === "danger" ? "bg-destructive/10 text-destructive" : "bg-primary-soft text-primary-foreground";
     return (
@@ -202,11 +209,15 @@ function Row({ item, showDate, onToggle, onOpen }: { item: TodoItem; showDate: b
       />
       {def ? <CategoryDot category={def.category} /> : <span className="text-xs text-muted-foreground">未知型別</span>}
       {item.done ? (
-        <button type="button" onClick={() => void onOpen(item)} className="min-h-11 flex-1 cursor-pointer text-left text-sm text-muted-foreground line-through">
-          {item.title}
+        <button type="button" onClick={() => void onOpen(item)} className="min-w-0 min-h-11 flex-1 cursor-pointer text-left text-sm text-muted-foreground line-through">
+          <span className="block">{item.title}</span>
+          {detail && <span className="block text-xs">{detail}</span>}
         </button>
       ) : (
-        <span className="flex-1 text-sm">{item.title}</span>
+        <span className="min-w-0 flex-1 text-sm">
+          <span className="block">{item.title}</span>
+          {detail && <span className="block text-xs text-muted-foreground">{detail}</span>}
+        </span>
       )}
       {showDate && <span className="text-xs font-semibold text-destructive">{shortDate(item.dayKey)}</span>}
       <span className="text-sm text-muted-foreground">{item.time}</span>

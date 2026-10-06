@@ -19,7 +19,7 @@ import { vetVisitType } from "./vetVisit";
 import { expenseType } from "./expense";
 import { noteType } from "./note";
 
-export { getRecordType, listRecordTypes, payloadSchemasByCode } from "./registry";
+export { getRecordType, listRecordTypes, payloadSchemasByCode, templateSummary } from "./registry";
 export type { Category, RecordForm, RecordFormProps, RecordFormValues, RecordTypeDef } from "./types";
 export { CATEGORY_CLASS, CATEGORY_LABEL } from "./types";
 

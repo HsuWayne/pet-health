@@ -199,3 +199,21 @@ test("every 2 weeks is stored as 14 days and reopens as weeks", async ({ page })
   await expect(page.getByLabel("每幾")).toHaveValue("2");
   await expect(page.getByRole("radio", { name: "週", exact: true })).toBeChecked();
 });
+
+test("a schedule's default content shows on the todo row and in the schedule list", async ({ page }) => {
+  await createPet(page, "小黑");
+  await page.goto("/more/schedules/new");
+  await page.getByRole("radio", { name: "食物" }).click();
+  await page.getByLabel("標題").fill("早餐");
+  // The default-content section is open on a new schedule, so its fields are visible straight away.
+  const amount = page.getByLabel("份量(可留空)");
+  await expect(amount).toBeVisible();
+  await amount.fill("50");
+  await page.getByRole("button", { name: "儲存" }).click();
+  await expect(page).toHaveURL(/\/more\/schedules$/);
+  await expect(page.getByText("食物 · 每天 08:00 · 飼料 50g")).toBeVisible();
+
+  await page.goto("/");
+  const row = page.getByRole("listitem").filter({ has: page.getByRole("checkbox", { name: "早餐 08:00" }) });
+  await expect(row).toContainText("飼料 50g");
+});

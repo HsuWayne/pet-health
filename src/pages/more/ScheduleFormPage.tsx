@@ -62,12 +62,15 @@ function TemplateSection({ def, species, petId, initialPayload, formRef, open, o
       formRef.current = null;
     };
   }, [form, formRef]);
+  // react-hook-form only maintains a formState field that is read during a render; the schedule
+  // form's submit reads isDirty off the ref, so subscribe to it here.
+  const { isDirty } = form.formState;
   const Form = def.Form;
   if (!Form) return null;
   return (
     <details open={open} onToggle={(e) => onToggle(e.currentTarget.open)} className="rounded-card bg-card p-4 shadow-card">
       <summary className="cursor-pointer list-none font-heading text-base">打勾時的預設內容</summary>
-      <p className="mt-1 text-xs text-muted-foreground">不填則用型別預設;打勾後仍可點紀錄修改。</p>
+      <p className="mt-1 text-xs text-muted-foreground">{isDirty ? "打勾後仍可點紀錄修改。" : "不填則用型別預設;打勾後仍可點紀錄修改。"}</p>
       <div className="mt-4 space-y-4">
         <Form form={form} species={species} petId={petId} />
       </div>
@@ -88,7 +91,8 @@ function ScheduleFormBody({ scheduleId }: { scheduleId: string | undefined }) {
   const form = useForm<ScheduleFormValues>({ resolver: zodResolver(scheduleFormSchema), defaultValues: EMPTY_SCHEDULE_FORM });
   const times = useFieldArray({ control: form.control, name: "times" });
   const templateRef = useRef<RecordForm | null>(null);
-  const [templateOpen, setTemplateOpen] = useState(false);
+  // Open on a new schedule so the fields are seen; an existing one opens only when it has a template.
+  const [templateOpen, setTemplateOpen] = useState(!isEdit);
   const [templateError, setTemplateError] = useState<string>();
   const [showAllTypes, setShowAllTypes] = useState(false);
   const [deleteOpen, setDeleteOpen] = useState(false);
