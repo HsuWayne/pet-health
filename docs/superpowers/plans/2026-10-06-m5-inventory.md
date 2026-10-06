@@ -1929,3 +1929,13 @@ git commit -m "test(inventory): e2e for restock flow, shared items and inactive 
 
 - 部署前:`npx wrangler deploy --dry-run`(Worker 只多了共用常數),再由使用者 `! npm run deploy`;回滾目標 `a162447f`。
 - 手機驗收:設計文件 §1.3 第 2–10 點;另加「提醒細節顯示」(`ac1942b`):新增提醒時預設內容區塊已展開、首頁待辦列與提醒清單顯示細節。
+
+## 執行紀錄(2026-10-06,Native)
+
+- 九個 task 依序完成於 main `b7eee7b`…`8f4301e`;每個 task 先看測試 RED 再 GREEN。
+- 執行中的裁決:Worker push 測試移到 suite 最後(前面測試斷言絕對 rev);Task 7/8 的手動 `npm run dev` 檢查以 e2e 取代(編輯頁「校正剩餘量」與「刪除」留給手機驗收)。
+- 獨立 review(Opus,整支 diff):1 Critical、4 Important、7 Minor。修正於 `0edac92`:名稱上限 40 字(入庫寫進支出「品項」,備份還原會驗證);編輯頁每次存檔都從表單上的值重新起算(改連結/用量不回溯);表單保留並標示停用/已刪除的連結;編輯頁「買了一包」取消不離開;`startDate` 在未來的排程不扣庫存。
+- 不修的裁決:舊版 PWA 遇到不認識的同步表會停住(cursor 不動,更新後自動恢復)——跳過會讓那些列永遠拉不回來,所以保留;部署備註要求家庭內所有裝置先更新。
+- 延後的 minors:只連封存寵物/全部連結已刪除的項目落在「共用」組且文字誤導;金額 0 的提示與瀏覽器無法解析的數字輸入視為空白;`TodoList` 重算 estimate;`Group` 註解未更新、備份橫幅在全部寵物檢視時移到最上面、日曆頁今天也會出現「該買了」;共用 e2e 未驗證「在最上面」、編輯頁校正/刪除無 e2e;表單送出無 try/catch。
+- spec 層待使用者裁示:排程停用/改規則會回溯套用到 `stockAt`(停用一週再啟用會補扣那一週)。
+- Gates at `0edac92`:typecheck 乾淨、單元 583、build 成功、e2e 78。
