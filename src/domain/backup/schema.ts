@@ -1,4 +1,6 @@
 import { z } from "zod";
+import { INVENTORY_UNITS } from "@/data/types";
+import { EXPENSE_CATEGORY_CODES } from "@/domain/expense/categories";
 
 const iso = z.iso.datetime({ offset: true });
 const day = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
@@ -82,11 +84,30 @@ export const scheduleSchema = z.object({
   deletedAt: iso.optional(),
 });
 
+export const inventorySchema = z.object({
+  id: z.string().min(1),
+  name: z.string().min(1),
+  unit: z.enum(INVENTORY_UNITS),
+  packageSize: z.number().positive(),
+  links: z
+    .array(z.object({ scheduleId: z.string().min(1), qtyPerEvent: z.number().positive() }))
+    .min(1)
+    .refine((links) => new Set(links.map((l) => l.scheduleId)).size === links.length, "排程重複"),
+  stockQty: z.number().min(0),
+  stockAt: day,
+  leadDays: z.int().min(0).max(60),
+  expenseCategory: z.enum(EXPENSE_CATEGORY_CODES),
+  lastPurchasedAt: day.optional(),
+  createdAt: iso,
+  updatedAt: iso,
+  deletedAt: iso.optional(),
+});
+
 export const manifestSchema = z.object({
   app: z.literal("pet-health"),
   schemaVersion: z.int().min(1),
   exportedAt: iso,
-  counts: z.object({ pets: z.int().min(0), records: z.int().min(0), photos: z.int().min(0), schedules: z.int().min(0).optional() }),
+  counts: z.object({ pets: z.int().min(0), records: z.int().min(0), photos: z.int().min(0), schedules: z.int().min(0).optional(), inventory: z.int().min(0).optional() }),
 });
 
 export const backupDataSchema = z.object({
@@ -95,6 +116,7 @@ export const backupDataSchema = z.object({
   photos: z.array(photoMetaSchema),
   settings: z.array(settingSchema),
   schedules: z.array(scheduleSchema).default([]),
+  inventory: z.array(inventorySchema).default([]),
 });
 
 export type BackupData = z.infer<typeof backupDataSchema>;

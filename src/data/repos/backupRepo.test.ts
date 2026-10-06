@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { db } from "@/data/db";
 import { backupRepo } from "@/data/repos/backupRepo";
+import { inventoryRepo } from "@/data/repos/inventoryRepo";
 import { petRepo } from "@/data/repos/petRepo";
 import { photoRepo } from "@/data/repos/photoRepo";
 import { recordRepo } from "@/data/repos/recordRepo";
@@ -9,7 +10,7 @@ import { SETTING_KEYS, settingsRepo } from "@/data/repos/settingsRepo";
 import type { BackupData } from "@/domain/backup/schema";
 
 async function clearAll() {
-  await Promise.all([db.pets.clear(), db.records.clear(), db.photos.clear(), db.settings.clear(), db.schedules.clear()]);
+  await Promise.all([db.pets.clear(), db.records.clear(), db.photos.clear(), db.settings.clear(), db.schedules.clear(), db.inventory.clear()]);
 }
 
 describe("backupRepo", () => {
@@ -54,6 +55,7 @@ describe("backupRepo", () => {
         photos: [{ id: "ph1", width: 2, height: 2, byteSize: 2, createdAt: now }],
         settings: [{ key: "currentPetId", value: "p1" }],
         schedules: [],
+        inventory: [],
       },
       new Map([["ph1", new Uint8Array([1, 2])]]),
     );
@@ -71,12 +73,24 @@ describe("backupRepo", () => {
     const dup = { id: "same", petId: "p1", type: "water", occurredAt: now, photoIds: [], payload: {}, source: "import" as const, createdAt: now, updatedAt: now };
     await expect(
       backupRepo.replaceAll(
-        { pets: [{ id: "p1", name: "NEW", species: "dog", sex: "male", chipHistory: [], anniversaries: [], createdAt: now, updatedAt: now }], records: [dup, dup], photos: [], settings: [], schedules: [] },
+        { pets: [{ id: "p1", name: "NEW", species: "dog", sex: "male", chipHistory: [], anniversaries: [], createdAt: now, updatedAt: now }], records: [dup, dup], photos: [], settings: [], schedules: [], inventory: [] },
         new Map(),
       ),
     ).rejects.toThrow();
     expect((await db.pets.toArray()).map((p) => p.id)).toEqual([old.id]);
     expect(await db.records.count()).toBe(0);
+  });
+
+  it("exports and restores inventory", async () => {
+    const pet = await petRepo.create({ name: "A", species: "dog", sex: "unknown", chipHistory: [], anniversaries: [] });
+    const s = await scheduleRepo.add({ petId: pet.id, recordType: "feeding", title: "早餐", rule: { kind: "daily", times: ["08:00"] }, alertMinutesBefore: 0, active: true, startDate: "2026-09-01" });
+    const i = await inventoryRepo.add({ name: "飼料", unit: "g", packageSize: 2000, links: [{ scheduleId: s.id, qtyPerEvent: 50 }], stockQty: 100, stockAt: "2026-10-01", leadDays: 3, expenseCategory: "food" });
+    const { data, photos } = await backupRepo.exportAll();
+    expect(data.inventory.map((x) => x.id)).toEqual([i.id]);
+    expect(data.inventory[0]).not.toHaveProperty("dirty");
+
+    await backupRepo.replaceAll({ ...data, inventory: [{ ...data.inventory[0], name: "改" }] }, photos);
+    expect(await inventoryRepo.get(i.id)).toMatchObject({ name: "改", dirty: 1 });
   });
 
   it("exports and restores schedules", async () => {
@@ -104,7 +118,7 @@ describe("backupRepo", () => {
     await settingsRepo.set(SETTING_KEYS.account, { user: { id: "u" } });
     await settingsRepo.set(SETTING_KEYS.syncCursor, 42);
     const pet = { id: "p9", name: "還原", species: "dog", sex: "unknown", chipHistory: [], anniversaries: [], createdAt: "2026-09-01T00:00:00.000Z", updatedAt: "2026-09-01T00:00:00.000Z" };
-    await backupRepo.replaceAll({ pets: [pet], records: [], photos: [], settings: [{ key: "currentPetId", value: "p9" }], schedules: [] } as BackupData, new Map());
+    await backupRepo.replaceAll({ pets: [pet], records: [], photos: [], settings: [{ key: "currentPetId", value: "p9" }], schedules: [], inventory: [] } as BackupData, new Map());
     expect((await db.pets.get("p9"))?.dirty).toBe(1);
     expect(await settingsRepo.get(SETTING_KEYS.syncCursor, 0)).toBe(0);
     expect(await settingsRepo.get(SETTING_KEYS.account, null)).toEqual({ user: { id: "u" } });
