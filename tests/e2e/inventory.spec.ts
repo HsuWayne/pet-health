@@ -56,6 +56,18 @@ test("an item linked to a schedule counts down, asks to buy, and a restock recor
 
   await page.goto("/more/inventory");
   await expect(page.getByRole("link", { name: /皇家處方/ })).toContainText("約剩 21 天");
+
+  // The edit page's own "buy a pack": cancelling stays on the form, confirming goes back to the list.
+  await page.getByRole("link", { name: /皇家處方/ }).click();
+  await expect(page).toHaveURL(/\/more\/inventory\/[0-9a-f-]{36}$/);
+  await page.getByRole("button", { name: "買了一包" }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "取消" }).click();
+  await expect(page.getByRole("dialog")).toBeHidden();
+  await expect(page).toHaveURL(/\/more\/inventory\/[0-9a-f-]{36}$/);
+  await page.getByRole("button", { name: "買了一包" }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "確定入庫" }).click();
+  await expect(page).toHaveURL(/\/more\/inventory$/);
+  await expect(page.getByRole("link", { name: /皇家處方/ })).toContainText("約剩 41 天");
 });
 
 test("two pets share one package; the row is unassigned and shows in every scope", async ({ page }) => {
@@ -108,6 +120,9 @@ test("deactivating the only linked schedule removes the estimate and the todo", 
 
   await page.goto("/more/inventory");
   await expect(page.getByRole("link", { name: /皇家處方/ })).toContainText("早餐(已停用) · 排程已停用,無法推估");
+  // The edit form still shows the link, marked inactive, instead of an empty "請選排程".
+  await page.getByRole("link", { name: /皇家處方/ }).click();
+  await expect(page.getByRole("combobox", { name: "排程 1", exact: true }).locator("option:checked")).toHaveText("小黑 · 早餐(已停用)");
   await page.goto("/");
   await expect(page.getByRole("checkbox", { name: "該買 皇家處方 了" })).toHaveCount(0);
 });

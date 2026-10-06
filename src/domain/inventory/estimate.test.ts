@@ -29,6 +29,10 @@ describe("usableSchedule", () => {
     expect(usableSchedule(sched("s1", "p1", { endDate: "2026-09-30" }), "2026-10-01")).toBe(false);
     expect(usableSchedule(sched("s1", "p1", { endDate: "2026-10-01" }), "2026-10-01")).toBe(true);
   });
+  it("a schedule that has not started yet does not consume stock", () => {
+    expect(usableSchedule(sched("s1", "p1", { startDate: "2026-10-02" }), "2026-10-01")).toBe(false);
+    expect(usableSchedule(sched("s1", "p1", { startDate: "2026-10-01" }), "2026-10-01")).toBe(true);
+  });
 });
 
 describe("estimateInventory", () => {

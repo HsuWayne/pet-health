@@ -7,7 +7,8 @@ import type { InventoryEstimate } from "@/domain/inventory/estimate";
 const positive = (what: string) => z.number({ error: `請填${what}` }).positive("要大於 0");
 
 export const inventoryFormSchema = z.object({
-  name: z.string().trim().min(1, "請填名稱").max(60, "最多 60 字"),
+  // 40: a restock copies the name into an expense record's `item`, whose schema allows 40.
+  name: z.string().trim().min(1, "請填名稱").max(40, "最多 40 字"),
   unit: z.enum(INVENTORY_UNITS),
   packageSize: positive("一包多少"),
   links: z
@@ -63,10 +64,12 @@ export function toNewItem(v: InventoryFormValues, today: string): NewInventoryIt
   };
 }
 
-/** Edit patch: the countdown restarts from today only when the shown stock was changed. */
-export function toPatch(v: InventoryFormValues, shownStock: number, today: string): Partial<NewInventoryItem> {
-  const { stockQty, stockAt, ...rest } = toNewItem(v, today);
-  return v.stockQty === shownStock ? rest : { ...rest, stockQty, stockAt };
+/**
+ * Edit patch: the countdown restarts today from the stock shown (or corrected) in the form, so edited
+ * links or quantities never apply retroactively from the old stockAt. Costs at most the 0.1 rounding.
+ */
+export function toPatch(v: InventoryFormValues, today: string): Partial<NewInventoryItem> {
+  return toNewItem(v, today);
 }
 
 /** A per-event quantity to prefill from the schedule's default content: feeding `amount` or medication `dose`. */

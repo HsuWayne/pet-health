@@ -57,7 +57,7 @@ export interface InventoryLink {
 
 export interface InventoryItem {
   id: string;
-  name: string;             // 1–60 chars
+  name: string;             // 1–40 chars (copied into the expense record's `item`, whose limit is 40)
   unit: InventoryUnit;
   packageSize: number;      // > 0, one package in `unit`
   links: InventoryLink[];   // >= 1, distinct scheduleIds
@@ -100,7 +100,7 @@ export interface InventoryEstimate {
   needsRestock: boolean; // today >= buyBy
 }
 
-/** A schedule counts when it exists, is active, not soft-deleted and has not ended before today. */
+/** A schedule counts when it exists, is active, not soft-deleted, has started (startDate <= today) and has not ended before today. */
 export function usableSchedule(schedule: Schedule | undefined, today: string): schedule is Schedule
 
 /** null when none of the item's linked schedules is usable. `schedules` may hold every active schedule; links are matched by id. */
@@ -154,11 +154,11 @@ export function restockPatch(item: InventoryItem, estimate: InventoryEstimate | 
 
 | 欄位 | 控制項 | 規則 |
 |---|---|---|
-| 名稱 | Input(不接 `RecentValues`:該元件綁定紀錄表單型別)| 1–60 字 |
+| 名稱 | Input(不接 `RecentValues`:該元件綁定紀錄表單型別)| 1–40 字(入庫會把名稱寫進支出的「品項」,上限 40)|
 | 單位 | ChoiceChips | 五選一,預設 g |
 | 一包多少 | number | > 0 |
 | 用這包的排程 | 動態列表(`useFieldArray`):每列 = select(全部寵物的啟用中排程「寵物名 · 排程標題」,已選過的排程不再列)+ 每次用量 number + 刪除列按鈕;底下「加一個排程」 | 至少一列;每列排程必選、用量 > 0;新增第一列時若排程型別預設內容有數值的 `amount`(餵食)或 `dose`(用藥)且用量仍是空的,帶入 |
-| 目前剩餘量 | number | ≥ 0;新增時必填;編輯頁標成「校正剩餘量」,預設顯示目前推估值,改了才更新 `stockQty` 與 `stockAt` |
+| 目前剩餘量 | number | ≥ 0;新增時必填;編輯頁標成「校正剩餘量」,預設顯示目前推估值(四捨五入到 0.1);每次存檔都以表單上的值從今天重新起算(改了連結或用量才不會回溯套用到舊的 `stockAt`)|
 | 前置天數 | number | 0–60 整數,預設 3 |
 | 支出分類 | ChoiceChips(`EXPENSE_CATEGORIES`)| 預設 food |
 

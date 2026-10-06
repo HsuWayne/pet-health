@@ -215,6 +215,9 @@ describe("backup pack/unpack", () => {
     const r3 = unpackBackup(packBackup(twice, photos, now, 7), schemas, 7);
     expect(r3.ok).toBe(false);
     if (!r3.ok) expect(r3.errors.join("\n")).toContain("data.inventory[0].links");
+
+    const longName: BackupData = { ...good, inventory: [{ ...item, name: "a".repeat(41) }] };
+    expect(unpackBackup(packBackup(longName, photos, now, 7), schemas, 7).ok).toBe(false);
   });
 });
 

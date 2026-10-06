@@ -24,17 +24,22 @@ describe("inventoryFormSchema", () => {
     expect(inventoryFormSchema.safeParse({ ...valid, leadDays: 61 }).success).toBe(false);
     expect(inventoryFormSchema.safeParse({ ...valid, packageSize: undefined }).success).toBe(false);
   });
+  it("caps the name at 40 characters, the expense item limit a restock writes it into", () => {
+    expect(inventoryFormSchema.safeParse({ ...valid, name: "a".repeat(40) }).success).toBe(true);
+    expect(inventoryFormSchema.safeParse({ ...valid, name: "a".repeat(41) }).success).toBe(false);
+  });
 });
 
 describe("toNewItem / toPatch / toFormValues", () => {
   it("trims the name and counts the stock from today", () => {
     expect(toNewItem(valid, "2026-10-06")).toEqual({ name: "飼料", unit: "g", packageSize: 2000, links: [{ scheduleId: "s1", qtyPerEvent: 50 }], stockQty: 100, stockAt: "2026-10-06", leadDays: 3, expenseCategory: "food" });
   });
-  it("shows the estimated remaining rounded to one decimal, and only a changed stock restarts the countdown", () => {
+  it("shows the estimated remaining rounded to one decimal, and every save restarts the countdown from the shown stock", () => {
     const shown = toFormValues(item, est);
     expect(shown.stockQty).toBe(33.3);
-    expect(toPatch(shown, shown.stockQty, "2026-10-06")).toEqual({ name: "飼料", unit: "g", packageSize: 2000, links: item.links, leadDays: 3, expenseCategory: "food" });
-    expect(toPatch({ ...shown, stockQty: 500 }, shown.stockQty, "2026-10-06")).toMatchObject({ stockQty: 500, stockAt: "2026-10-06" });
+    // Links or quantities edited in the same save must not apply retroactively from the old stockAt.
+    expect(toPatch({ ...shown, links: [{ scheduleId: "s1", qtyPerEvent: 100 }] }, "2026-10-06")).toEqual({ name: "飼料", unit: "g", packageSize: 2000, links: [{ scheduleId: "s1", qtyPerEvent: 100 }], stockQty: 33.3, stockAt: "2026-10-06", leadDays: 3, expenseCategory: "food" });
+    expect(toPatch({ ...shown, stockQty: 500 }, "2026-10-06")).toMatchObject({ stockQty: 500, stockAt: "2026-10-06" });
     expect(toFormValues(item, null).stockQty).toBe(100);
   });
 });

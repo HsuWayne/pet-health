@@ -19,9 +19,9 @@ export function dailyOccurrences(rule: ScheduleRule): number {
   }
 }
 
-/** A schedule consumes stock while it exists, is active, is not soft-deleted and has not ended. */
+/** A schedule consumes stock while it exists, is active, is not soft-deleted, has started and has not ended. */
 export function usableSchedule(schedule: Schedule | undefined, today: string): schedule is Schedule {
-  return schedule !== undefined && schedule.active && !schedule.deletedAt && !scheduleEnded(schedule, today);
+  return schedule !== undefined && schedule.active && !schedule.deletedAt && schedule.startDate <= today && !scheduleEnded(schedule, today);
 }
 
 export interface InventoryEstimate {

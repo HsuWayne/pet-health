@@ -86,7 +86,7 @@ export const scheduleSchema = z.object({
 
 export const inventorySchema = z.object({
   id: z.string().min(1),
-  name: z.string().min(1),
+  name: z.string().min(1).max(40),
   unit: z.enum(INVENTORY_UNITS),
   packageSize: z.number().positive(),
   links: z

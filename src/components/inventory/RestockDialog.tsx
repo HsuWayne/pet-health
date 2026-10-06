@@ -17,11 +17,14 @@ interface RestockDialogProps {
   estimate: InventoryEstimate | null;
   /** The pet an expense record goes under (the item's first linked pet); null when none is linked. */
   expensePet: { id: string; name: string } | null;
+  /** Called on cancel and after a restock alike. */
   onClose: () => void;
+  /** Called only after the stock was added (before onClose). */
+  onDone?: () => void;
 }
 
 /** "買了一包": adds packages to the stock from today and, when an amount is given, records an expense. */
-export function RestockDialog({ item, estimate, expensePet, onClose }: RestockDialogProps) {
+export function RestockDialog({ item, estimate, expensePet, onClose, onDone }: RestockDialogProps) {
   const [packs, setPacks] = useState("1");
   const [amount, setAmount] = useState("");
   const [error, setError] = useState<{ field: "packs" | "amount"; message: string }>();
@@ -59,12 +62,14 @@ export function RestockDialog({ item, estimate, expensePet, onClose }: RestockDi
         console.error(err);
         toast.error("已入庫,但支出沒記成");
         setBusy(false);
+        onDone?.();
         close();
         return;
       }
     }
     toast.success("已入庫");
     setBusy(false);
+    onDone?.();
     close();
   }
 

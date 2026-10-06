@@ -32,23 +32,24 @@ export default function InventoryFormPage() {
   const form = useForm<InventoryFormValues>({ resolver: zodResolver(inventoryFormSchema), defaultValues: EMPTY_INVENTORY_FORM });
   const links = useFieldArray({ control: form.control, name: "links" });
   const loadedRef = useRef(false);
-  /** The stock the edit form was opened with; a different value on save restarts the countdown. */
-  const shownStockRef = useRef(0);
   const [deleteOpen, setDeleteOpen] = useState(false);
   const [restockOpen, setRestockOpen] = useState(false);
 
   useEffect(() => {
     if (loadedRef.current || !isEdit || !view) return;
     loadedRef.current = true;
-    const values = toFormValues(view.item, view.estimate);
-    shownStockRef.current = values.stockQty;
-    form.reset(values);
+    form.reset(toFormValues(view.item, view.estimate));
   }, [isEdit, view, form]);
 
   const err = form.formState.errors;
   const activeIds = new Set(pets.map((p) => p.id));
-  const options = schedules.filter((s) => s.active && !s.deletedAt && activeIds.has(s.petId)).map((s) => ({ value: s.id, label: `${pets.find((p) => p.id === s.petId)?.name ?? ""} · ${s.title}` }));
   const chosen = form.watch("links").map((l) => l.scheduleId);
+  // Pickable: active schedules of unarchived pets. A link the item already holds stays listed even when
+  // its schedule is now inactive or gone, marked so, instead of showing an empty "請選排程".
+  const options = schedules
+    .filter((s) => (s.active && !s.deletedAt && activeIds.has(s.petId)) || chosen.includes(s.id))
+    .map((s) => ({ value: s.id, label: `${pets.find((p) => p.id === s.petId)?.name ?? ""} · ${s.title}${s.active && !s.deletedAt ? "" : "(已停用)"}` }));
+  for (const id of chosen) if (id && !options.some((o) => o.value === id)) options.push({ value: id, label: "排程已刪除" });
 
   function pickSchedule(i: number, scheduleId: string) {
     form.setValue(`links.${i}.scheduleId`, scheduleId, { shouldValidate: true, shouldDirty: true });
@@ -58,7 +59,7 @@ export default function InventoryFormPage() {
   }
 
   async function onSubmit(v: InventoryFormValues) {
-    if (isEdit && itemId) await inventoryRepo.update(itemId, toPatch(v, shownStockRef.current, today));
+    if (isEdit && itemId) await inventoryRepo.update(itemId, toPatch(v, today));
     else await inventoryRepo.add(toNewItem(v, today));
     toast.success(isEdit ? "已更新" : "已新增庫存");
     navigate("/more/inventory");
@@ -172,10 +173,8 @@ export default function InventoryFormPage() {
           item={restockOpen ? view.item : null}
           estimate={view.estimate}
           expensePet={expensePet ? { id: expensePet.id, name: expensePet.name } : null}
-          onClose={() => {
-            setRestockOpen(false);
-            navigate("/more/inventory");
-          }}
+          onClose={() => setRestockOpen(false)}
+          onDone={() => navigate("/more/inventory")}
         />
       )}
       <ConfirmDialog open={deleteOpen} onOpenChange={setDeleteOpen} title="刪除這個庫存項目?" description="不會動到排程與紀錄。" confirmLabel="確定刪除" destructive onConfirm={remove} />
