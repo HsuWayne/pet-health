@@ -4,6 +4,7 @@ import { z } from "zod";
 import { ChoiceChips } from "@/components/form/ChoiceChips";
 import { Field } from "@/components/form/Field";
 import { emptyToUndefined, payloadError, toIntOrUndefined } from "@/components/form/formUtils";
+import { RecentValues } from "@/components/form/RecentValues";
 import { Input } from "@/components/ui/input";
 import { EXPENSE_CATEGORIES, EXPENSE_CATEGORY_CODES, type ExpenseCategory, expenseCategoryLabel } from "@/domain/expense/categories";
 import { formatAmount } from "@/domain/expense/expense";
@@ -46,6 +47,7 @@ function ExpenseForm({ form }: RecordFormProps) {
       </Field>
       <Field label="品項(可留空)" htmlFor="expense-item" error={payloadError(form, "item")}>
         <Input id="expense-item" className="h-12 text-base" placeholder="飼料、玩具、美容…" {...form.register("payload.item", { setValueAs: emptyToUndefined })} />
+        <RecentValues form={form} name="payload.item" type="expense" field="item" label="以前記過的品項" />
       </Field>
     </>
   );

@@ -4,6 +4,7 @@ import { z } from "zod";
 import { ChoiceChips } from "@/components/form/ChoiceChips";
 import { Field } from "@/components/form/Field";
 import { emptyToUndefined, payloadError, toNumberOrUndefined } from "@/components/form/formUtils";
+import { RecentValues } from "@/components/form/RecentValues";
 import { Input } from "@/components/ui/input";
 import type { RecordFormProps, RecordTypeDef } from "./types";
 
@@ -17,11 +18,12 @@ const schema = z.object({
 });
 export type MedicationPayload = z.infer<typeof schema>;
 
-function MedicationForm({ form }: RecordFormProps) {
+function MedicationForm({ form, petId }: RecordFormProps) {
   return (
     <>
       <Field label="藥名" htmlFor="med-name" error={payloadError(form, "name")}>
         <Input id="med-name" className="h-12 text-base" {...form.register("payload.name")} />
+        <RecentValues form={form} name="payload.name" type="medication" field="name" petId={petId} label="以前記過的藥" />
       </Field>
       <div className="grid grid-cols-2 gap-3">
         <Field label="劑量(可留空)" htmlFor="med-dose" error={payloadError(form, "dose")}>

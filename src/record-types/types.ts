@@ -36,6 +36,8 @@ export type RecordForm = UseFormReturn<RecordFormValues>;
 export interface RecordFormProps {
   form: RecordForm;
   species: Species;
+  /** The pet the record is for; "" while the schedule form has none selected. */
+  petId: string;
 }
 
 export interface RecordTypeDef<P extends Record<string, unknown> = Record<string, unknown>> {

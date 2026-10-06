@@ -2,6 +2,7 @@ import { Stethoscope } from "lucide-react";
 import { z } from "zod";
 import { Field } from "@/components/form/Field";
 import { emptyToUndefined, payloadError, toIntOrUndefined } from "@/components/form/formUtils";
+import { RecentValues } from "@/components/form/RecentValues";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import type { RecordFormProps, RecordTypeDef } from "./types";
@@ -20,6 +21,7 @@ function VetVisitForm({ form }: RecordFormProps) {
     <>
       <Field label="醫院" htmlFor="vet-clinic" error={payloadError(form, "clinic")}>
         <Input id="vet-clinic" className="h-12 text-base" {...form.register("payload.clinic")} />
+        <RecentValues form={form} name="payload.clinic" type="vet_visit" field="clinic" label="以前記過的醫院" />
       </Field>
       <Field label="原因" htmlFor="vet-reason" error={payloadError(form, "reason")}>
         <Input id="vet-reason" className="h-12 text-base" placeholder="回診、皮膚紅腫、年度健檢…" {...form.register("payload.reason")} />

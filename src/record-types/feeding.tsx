@@ -4,6 +4,7 @@ import { z } from "zod";
 import { ChoiceChips } from "@/components/form/ChoiceChips";
 import { Field } from "@/components/form/Field";
 import { payloadError, toNumberOrUndefined } from "@/components/form/formUtils";
+import { RecentValues } from "@/components/form/RecentValues";
 import { Input } from "@/components/ui/input";
 import type { RecordFormProps, RecordTypeDef } from "./types";
 
@@ -16,11 +17,12 @@ const schema = z.object({
 });
 export type FeedingPayload = z.infer<typeof schema>;
 
-function FeedingForm({ form }: RecordFormProps) {
+function FeedingForm({ form, petId }: RecordFormProps) {
   return (
     <>
       <Field label="食物" htmlFor="feeding-food" error={payloadError(form, "food")}>
         <Input id="feeding-food" className="h-12 text-base" placeholder="飼料、罐頭、零食…" {...form.register("payload.food")} />
+        <RecentValues form={form} name="payload.food" type="feeding" field="food" petId={petId} label="以前記過的食物" />
       </Field>
       <div className="grid grid-cols-[1fr_auto] items-end gap-3">
         <Field label="份量(可留空)" htmlFor="feeding-amount" error={payloadError(form, "amount")}>

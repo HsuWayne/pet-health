@@ -43,6 +43,7 @@ const input = "h-12 text-base";
 interface TemplateSectionProps {
   def: RecordTypeDef;
   species: Species;
+  petId: string;
   initialPayload: Record<string, unknown> | undefined;
   formRef: RefObject<RecordForm | null>;
   open: boolean;
@@ -50,7 +51,7 @@ interface TemplateSectionProps {
 }
 
 /** The type's own payload form, on a separate react-hook-form instance; remounted (keyed) when the type changes. */
-function TemplateSection({ def, species, initialPayload, formRef, open, onToggle }: TemplateSectionProps) {
+function TemplateSection({ def, species, petId, initialPayload, formRef, open, onToggle }: TemplateSectionProps) {
   const form = useForm<RecordFormValues>({
     resolver: zodResolver(buildRecordFormSchema(def)),
     defaultValues: { ...initialFormValues(def), payload: { ...def.defaultPayload, ...def.formDefaults, ...initialPayload } },
@@ -68,7 +69,7 @@ function TemplateSection({ def, species, initialPayload, formRef, open, onToggle
       <summary className="cursor-pointer list-none font-heading text-base">打勾時的預設內容</summary>
       <p className="mt-1 text-xs text-muted-foreground">不填則用型別預設;打勾後仍可點紀錄修改。</p>
       <div className="mt-4 space-y-4">
-        <Form form={form} species={species} />
+        <Form form={form} species={species} petId={petId} />
       </div>
     </details>
   );
@@ -339,6 +340,7 @@ function ScheduleFormBody({ scheduleId }: { scheduleId: string | undefined }) {
             key={def.code}
             def={def}
             species={species}
+            petId={values.petId}
             initialPayload={schedule && schedule.recordType === def.code ? schedule.payloadTemplate : undefined}
             formRef={templateRef}
             open={templateOpen}

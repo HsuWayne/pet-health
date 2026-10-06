@@ -214,7 +214,7 @@ function TypedSheet({ def, record, initialPetId, pets, onClose, dismissRef }: Ty
           )}
         </div>
 
-        {PayloadForm && <PayloadForm form={form} species={species} />}
+        {PayloadForm && <PayloadForm form={form} species={species} petId={petId} />}
 
         <Field label={def.noteRequired ? "備註" : "備註(可留空)"} htmlFor="rec-note" error={form.formState.errors.note?.message}>
           <Textarea id="rec-note" rows={2} className="text-base" {...form.register("note")} />

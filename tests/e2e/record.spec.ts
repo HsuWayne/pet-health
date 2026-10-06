@@ -316,3 +316,29 @@ test("the offer still prefills when the new-reminder page is already open", asyn
   await expect(page.getByLabel("標題")).toHaveValue("狂犬病疫苗");
   await expect(page.getByRole("radio", { name: "每年" })).toBeChecked();
 });
+
+test("a clinic recorded before is offered as a chip on the next vet visit and fills the field", async ({ page }) => {
+  await page.setViewportSize({ width: 375, height: 812 });
+  await createPet(page, "小黑");
+  await page.goto("/");
+  await page.getByRole("button", { name: "新增紀錄" }).click();
+  await page.getByRole("button", { name: "就醫", exact: true }).click();
+  const sheet = page.getByRole("dialog");
+  // Nothing recorded yet: no chips at all.
+  await expect(sheet.getByRole("group", { name: "以前記過的醫院" })).toHaveCount(0);
+  await sheet.getByRole("textbox", { name: "醫院" }).fill("幸福動物醫院");
+  await sheet.getByLabel("原因").fill("複診");
+  await sheet.getByRole("button", { name: "儲存" }).click();
+  await expect(page.getByRole("button", { name: /就醫.*幸福動物醫院/ })).toBeVisible();
+
+  await page.getByRole("button", { name: "新增紀錄" }).click();
+  await page.getByRole("button", { name: "就醫", exact: true }).click();
+  const chips = sheet.getByRole("group", { name: "以前記過的醫院" });
+  await chips.getByRole("button", { name: "幸福動物醫院" }).click();
+  await expect(sheet.getByRole("textbox", { name: "醫院" })).toHaveValue("幸福動物醫院");
+  // The value already in the field is not offered again.
+  await expect(chips).toHaveCount(0);
+  await sheet.getByRole("textbox", { name: "醫院" }).fill("大安");
+  await expect(chips.getByRole("button", { name: "幸福動物醫院" })).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth)).toBe(false);
+});

@@ -2,6 +2,7 @@ import { Bug, type LucideIcon, ShieldPlus, Syringe } from "lucide-react";
 import { z } from "zod";
 import { Field } from "@/components/form/Field";
 import { emptyToUndefined, payloadError } from "@/components/form/formUtils";
+import { RecentValues } from "@/components/form/RecentValues";
 import { Input } from "@/components/ui/input";
 import type { RecordFormProps, RecordTypeDef } from "./types";
 
@@ -21,10 +22,11 @@ interface ProductTypeOptions {
 /** Preventive treatments that only record which product was used. */
 function productType(o: ProductTypeOptions): RecordTypeDef<ProductPayload> {
   const inputId = `${o.code}-product`;
-  function ProductForm({ form }: RecordFormProps) {
+  function ProductForm({ form, petId }: RecordFormProps) {
     return (
       <Field label="產品(可留空)" htmlFor={inputId} error={payloadError(form, "product")}>
         <Input id={inputId} className="h-12 text-base" placeholder={o.placeholder} {...form.register("payload.product", { setValueAs: emptyToUndefined })} />
+        <RecentValues form={form} name="payload.product" type={o.code} field="product" petId={petId} label="以前記過的產品" />
       </Field>
     );
   }

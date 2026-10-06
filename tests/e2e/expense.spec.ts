@@ -13,7 +13,7 @@ async function addExpense(page: Page, amount: string, item?: string, petName?: s
   const sheet = page.getByRole("dialog");
   if (petName) await sheet.getByRole("radio", { name: petName }).click();
   await sheet.getByLabel("金額").fill(amount);
-  if (item) await sheet.getByLabel("品項").fill(item);
+  if (item) await sheet.getByRole("textbox", { name: "品項" }).fill(item);
   await sheet.getByRole("button", { name: "儲存" }).click();
   await expect(sheet).toBeHidden();
 }
@@ -31,7 +31,7 @@ test("adding and editing an expense updates the month total, category and list",
   await sheet.getByRole("button", { name: "儲存" }).click();
   await expect(sheet.getByRole("alert")).toContainText("請填整數金額");
   await sheet.getByLabel("金額").fill("1200");
-  await sheet.getByLabel("品項").fill("飼料");
+  await sheet.getByRole("textbox", { name: "品項" }).fill("飼料");
   await sheet.getByRole("button", { name: "儲存" }).click();
 
   await expect(total(page)).toContainText("$1,200");
@@ -55,7 +55,7 @@ test("a vet visit with a cost shows up as a medical expense and follows the visi
   await page.getByRole("button", { name: "新增紀錄" }).click();
   await page.getByRole("button", { name: "就醫", exact: true }).click();
   const sheet = page.getByRole("dialog");
-  await sheet.getByLabel("醫院").fill("毛毛動物醫院");
+  await sheet.getByRole("textbox", { name: "醫院" }).fill("毛毛動物醫院");
   await sheet.getByLabel("原因").fill("複診");
   await sheet.getByLabel("費用").fill("1500");
   await sheet.getByRole("button", { name: "儲存" }).click();

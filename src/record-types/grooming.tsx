@@ -4,6 +4,7 @@ import { z } from "zod";
 import { Field } from "@/components/form/Field";
 import { ToggleChips } from "@/components/form/ToggleChips";
 import { emptyToUndefined, payloadError } from "@/components/form/formUtils";
+import { RecentValues } from "@/components/form/RecentValues";
 import { Input } from "@/components/ui/input";
 import type { RecordFormProps, RecordTypeDef } from "./types";
 
@@ -31,7 +32,7 @@ const schema = z.object({
 });
 export type GroomingPayload = z.infer<typeof schema>;
 
-function GroomingForm({ form }: RecordFormProps) {
+function GroomingForm({ form, petId }: RecordFormProps) {
   const items = (form.watch("payload.items") as string[] | undefined) ?? [];
   return (
     <>
@@ -56,10 +57,12 @@ function GroomingForm({ form }: RecordFormProps) {
       {items.includes("bath") && (
         <Field label="洗劑(可留空)" htmlFor="grooming-shampoo" error={payloadError(form, "shampoo")}>
           <Input id="grooming-shampoo" className="h-12 text-base" {...form.register("payload.shampoo", { setValueAs: emptyToUndefined })} />
+          <RecentValues form={form} name="payload.shampoo" type="grooming" field="shampoo" petId={petId} label="以前記過的洗劑" />
         </Field>
       )}
       <Field label="店家(可留空)" htmlFor="grooming-shop" error={payloadError(form, "shop")}>
         <Input id="grooming-shop" className="h-12 text-base" placeholder="自己洗可留空" {...form.register("payload.shop", { setValueAs: emptyToUndefined })} />
+        <RecentValues form={form} name="payload.shop" type="grooming" field="shop" label="以前記過的店家" />
       </Field>
     </>
   );
