@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { Pet, PetRecord, Schedule } from "@/data/types";
+import type { InventoryItem, Pet, PetRecord, Schedule } from "@/data/types";
 import { buildTodos, dueScheduleCount, expectedKeys, nextDueAt, todoWindow } from "@/domain/todo/buildTodos";
 
 const pet = (id: string, extra: Partial<Pet> = {}): Pet => ({ id, name: id === "p1" ? "小黑" : "咪咪", species: "dog", sex: "unknown", chipHistory: [], anniversaries: [], createdAt: "", updatedAt: "", dirty: 0, ...extra });
@@ -7,7 +7,7 @@ const sched = (id: string, petId: string, extra: Partial<Schedule> = {}): Schedu
   id, petId, recordType: "medication", title: "藥", rule: { kind: "daily", times: ["08:00", "18:00"] }, alertMinutesBefore: 0, active: true, startDate: "2026-09-01", createdAt: "", updatedAt: "", dirty: 0, ...extra,
 });
 const rec = (id: string, occurrenceKey: string, type = "medication"): PetRecord => ({ id, petId: "p1", type, occurredAt: "2026-09-22T00:00:00.000Z", photoIds: [], payload: {}, source: "todo", occurrenceKey, createdAt: "", updatedAt: "", dirty: 0 });
-const base = { pets: [pet("p1")], records: [] as PetRecord[], today: "2026-09-23", lastBackupAt: "2026-09-20T00:00:00.000Z" };
+const base = { pets: [pet("p1")], allPets: [pet("p1")], records: [] as PetRecord[], inventory: [] as InventoryItem[], allSchedules: [] as Schedule[], today: "2026-09-23", lastBackupAt: "2026-09-20T00:00:00.000Z" };
 
 describe("todoWindow / expectedKeys", () => {
   it("window is the 7 days before today plus today", () => {
@@ -98,5 +98,60 @@ describe("dueScheduleCount / nextDueAt", () => {
     expect(nextDueAt(items, new Date(2026, 8, 23, 7, 59))).toEqual(new Date(2026, 8, 23, 18, 0)); // 08:00 is ticked
     expect(nextDueAt(items, new Date(2026, 8, 23, 17, 59, 59))).toEqual(new Date(2026, 8, 23, 18, 0));
     expect(nextDueAt(items, new Date(2026, 8, 23, 18, 0))).toBeNull();
+  });
+});
+
+const inv = (id: string, links: InventoryItem["links"], extra: Partial<InventoryItem> = {}): InventoryItem => ({
+  id, name: "飼料", unit: "g", packageSize: 2000, links, stockQty: 0, stockAt: "2026-09-23", leadDays: 3, expenseCategory: "food", createdAt: "", updatedAt: "", dirty: 0, ...extra,
+});
+
+describe("buildTodos restock rows", () => {
+  const s1 = sched("s1", "p1");
+
+  it("appears on today only, after anniversaries and before schedule rows", () => {
+    const p = pet("p1", { birthday: "2024-09-23" });
+    const items = buildTodos({ ...base, pets: [p], allPets: [p], schedules: [s1], allSchedules: [s1], inventory: [inv("i1", [{ scheduleId: "s1", qtyPerEvent: 50 }])], days: ["2026-09-22", "2026-09-23"] });
+    expect(items.filter((i) => i.dayKey === "2026-09-22").map((i) => i.kind)).toEqual(["schedule", "schedule"]);
+    expect(items.filter((i) => i.dayKey === "2026-09-23").map((i) => i.kind)).toEqual(["anniversary", "restock", "schedule", "schedule"]);
+    const row = items.find((i) => i.kind === "restock")!;
+    expect(row).toMatchObject({ key: "restock:i1:2026-09-23", petId: "p1", title: "該買 飼料 了", subtitle: "已用完", inventoryId: "i1", done: false, overdue: false, editable: true });
+    expect(row.time).toBeUndefined();
+  });
+
+  it("orders restock rows by days left", () => {
+    const soon = inv("i1", [{ scheduleId: "s1", qtyPerEvent: 50 }], { stockQty: 100 }); // 1 day
+    const now = inv("i2", [{ scheduleId: "s1", qtyPerEvent: 50 }], { stockQty: 0 }); // 0 days
+    const items = buildTodos({ ...base, schedules: [s1], allSchedules: [s1], inventory: [soon, now], days: ["2026-09-23"] });
+    expect(items.filter((i) => i.kind === "restock").map((i) => i.inventoryId)).toEqual(["i2", "i1"]);
+  });
+
+  it("a shared item has no pet, names both pets, and shows in a single-pet scope", () => {
+    const pets = [pet("p1"), pet("p2")];
+    const s2 = sched("s2", "p2");
+    const shared = inv("i1", [{ scheduleId: "s1", qtyPerEvent: 100 }, { scheduleId: "s2", qtyPerEvent: 50 }]);
+    const all = buildTodos({ ...base, pets, allPets: pets, schedules: [s1, s2], allSchedules: [s1, s2], inventory: [shared], days: ["2026-09-23"] });
+    expect(all.filter((i) => i.kind === "restock")).toMatchObject([{ petId: null, title: "該買 飼料 了(小黑、咪咪共用)" }]);
+    const onlyP2 = buildTodos({ ...base, pets: [pets[1]], allPets: pets, schedules: [s2], allSchedules: [s1, s2], inventory: [shared], days: ["2026-09-23"] });
+    expect(onlyP2.filter((i) => i.kind === "restock")).toHaveLength(1);
+  });
+
+  it("skips an item whose pets are all out of scope", () => {
+    const pets = [pet("p1"), pet("p2")];
+    const items = buildTodos({ ...base, pets: [pets[1]], allPets: pets, schedules: [], allSchedules: [s1], inventory: [inv("i1", [{ scheduleId: "s1", qtyPerEvent: 50 }])], days: ["2026-09-23"] });
+    expect(items.filter((i) => i.kind === "restock")).toHaveLength(0);
+  });
+
+  it("no row without a usable schedule, and a link to an archived pet's schedule does not count", () => {
+    const inactive = buildTodos({ ...base, schedules: [], allSchedules: [{ ...s1, active: false }], inventory: [inv("i1", [{ scheduleId: "s1", qtyPerEvent: 50 }])], days: ["2026-09-23"] });
+    expect(inactive.filter((i) => i.kind === "restock")).toHaveLength(0);
+    const s2 = sched("s2", "p2"); // p2 is not in allPets: archived
+    const archived = buildTodos({ ...base, schedules: [], allSchedules: [s2], inventory: [inv("i1", [{ scheduleId: "s2", qtyPerEvent: 50 }])], days: ["2026-09-23"] });
+    expect(archived.filter((i) => i.kind === "restock")).toHaveLength(0);
+  });
+
+  it("dueScheduleCount ignores restock rows", () => {
+    const items = buildTodos({ ...base, schedules: [], allSchedules: [s1], inventory: [inv("i1", [{ scheduleId: "s1", qtyPerEvent: 50 }])], days: ["2026-09-23"] });
+    expect(items.filter((i) => i.kind === "restock")).toHaveLength(1);
+    expect(dueScheduleCount(items, new Date(2026, 8, 23, 23))).toBe(0);
   });
 });

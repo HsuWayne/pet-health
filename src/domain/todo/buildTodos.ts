@@ -1,21 +1,26 @@
 import { differenceInYears } from "date-fns";
-import type { Pet, PetRecord, Schedule } from "@/data/types";
+import type { InventoryItem, Pet, PetRecord, Schedule } from "@/data/types";
 import { backupStatus } from "@/domain/backupStatus";
+import { estimateInventory, linkedPetIds } from "@/domain/inventory/estimate";
+import { daysLeftText } from "@/domain/inventory/format";
 import { occurrenceKey, occurrencesOn } from "@/domain/schedule/occurrences";
 import { dayKey, fromDayKey, timeKey } from "@/domain/time";
 
 export const TODO_WINDOW_DAYS = 7;
 
 export interface TodoItem {
-  /** schedule: the occurrenceKey; anniversary: `anniv:<petId>:<id>:<day>`; backup: `backup:<day>` */
+  /** schedule: the occurrenceKey; anniversary: `anniv:<petId>:<id>:<day>`; backup: `backup:<day>`; restock: `restock:<itemId>:<day>` */
   key: string;
-  kind: "schedule" | "anniversary" | "backup";
+  kind: "schedule" | "anniversary" | "backup" | "restock";
   petId: string | null;
   dayKey: string;
   time?: string;
   title: string;
   recordType?: string;
   scheduleId?: string;
+  inventoryId?: string;
+  /** restock: how long the stock lasts. */
+  subtitle?: string;
   done: boolean;
   recordId?: string;
   /** Past day and not done. */
@@ -29,6 +34,11 @@ export interface BuildTodosInput {
   schedules: Schedule[];
   pets: Pet[];
   records: PetRecord[];
+  inventory: InventoryItem[];
+  /** Every active schedule (any pet): a shared item's estimate must not depend on the selected pet. */
+  allSchedules: Schedule[];
+  /** Every unarchived pet, for the shared-row names and to ignore archived pets' schedules. */
+  allPets: Pet[];
   days: string[];
   today: string;
   lastBackupAt: string | null;
@@ -70,7 +80,40 @@ function anniversaryRows(pet: Pet, day: string): TodoItem[] {
   return rows;
 }
 
-const KIND_RANK: Record<TodoItem["kind"], number> = { anniversary: 0, backup: 1, schedule: 2 };
+const KIND_RANK: Record<TodoItem["kind"], number> = { anniversary: 0, backup: 1, restock: 2, schedule: 3 };
+
+/** "該買了" rows for today, soonest run-out first: an item whose pets are in scope and whose estimate says buy. */
+function restockRows(input: BuildTodosInput, petIndex: Map<string, number>): TodoItem[] {
+  const { inventory, allSchedules, allPets, today } = input;
+  const activePetIds = new Set(allPets.map((p) => p.id));
+  const schedules = allSchedules.filter((s) => activePetIds.has(s.petId));
+  const rows: { daysLeft: number; petRank: number; item: TodoItem }[] = [];
+  for (const it of inventory) {
+    const estimate = estimateInventory(it, schedules, today);
+    if (!estimate?.needsRestock) continue;
+    const petIds = linkedPetIds(it, schedules);
+    if (!petIds.some((id) => petIndex.has(id))) continue;
+    const shared = petIds.length > 1;
+    const names = petIds.map((id) => allPets.find((p) => p.id === id)?.name ?? "");
+    rows.push({
+      daysLeft: estimate.daysLeft,
+      petRank: shared ? -1 : (petIndex.get(petIds[0]) ?? -1),
+      item: {
+        key: `restock:${it.id}:${today}`,
+        kind: "restock",
+        petId: shared ? null : petIds[0],
+        dayKey: today,
+        title: shared ? `該買 ${it.name} 了(${names.join("、")}共用)` : `該買 ${it.name} 了`,
+        inventoryId: it.id,
+        subtitle: daysLeftText(estimate),
+        done: false,
+        overdue: false,
+        editable: true,
+      },
+    });
+  }
+  return rows.sort((a, b) => a.daysLeft - b.daysLeft || a.petRank - b.petRank).map((r) => r.item);
+}
 
 export function buildTodos(input: BuildTodosInput): TodoItem[] {
   const { schedules, pets, records, days, today, lastBackupAt } = input;
@@ -88,6 +131,7 @@ export function buildTodos(input: BuildTodosInput): TodoItem[] {
       if (status.level !== "ok") {
         items.push({ key: `backup:${day}`, kind: "backup", petId: null, dayKey: day, title: status.message, done: false, overdue: false, editable: false, tone: status.level });
       }
+      items.push(...restockRows(input, petIndex));
     }
     for (const s of schedules) {
       if (!petIndex.has(s.petId)) continue;
@@ -113,13 +157,13 @@ export function buildTodos(input: BuildTodosInput): TodoItem[] {
   }
 
   // Array.prototype.sort is stable: rows that tie keep insertion order
-  // (anniversaries: birthday, homecoming, custom; schedules: repo order).
+  // (anniversaries: birthday, homecoming, custom; schedules: repo order; restock: days left).
   return items.sort(
     (a, b) =>
       a.dayKey.localeCompare(b.dayKey) ||
       KIND_RANK[a.kind] - KIND_RANK[b.kind] ||
       (a.time ?? "").localeCompare(b.time ?? "") ||
-      (petIndex.get(a.petId ?? "") ?? -1) - (petIndex.get(b.petId ?? "") ?? -1),
+      (a.kind === "restock" ? 0 : (petIndex.get(a.petId ?? "") ?? -1) - (petIndex.get(b.petId ?? "") ?? -1)),
   );
 }
 
