@@ -32,7 +32,7 @@
 
 1. `npm run typecheck`、`npm run test`、`npm run build`、`npm run test:e2e` 全過。
 2. 建一個每天兩次的餵食排程,再建庫存「剩餘 100 g、每次 50 g、一包 2000 g、前置 3 天」:庫存頁顯示「約剩 1 天」,首頁今天出現「該買 ○○ 了」。
-3. 打勾填 1 包、500 元:待辦消失,支出頁多一筆「○○ 500 元」(分類 = 項目的分類),庫存頁改顯示約剩 20 天(2000 ÷ 100)。
+3. 打勾填 1 包、500 元:待辦消失,支出頁多一筆「○○ 500 元」(分類 = 項目的分類),庫存頁改顯示約剩 21 天((100 + 2000) ÷ 100)。
 4. 打勾只填包數、金額留空:入庫但不建支出。
 5. 兩隻狗各一個每天兩次的餵食排程,一個項目連結兩條(每次 100 g 與 50 g)、剩餘 3000 g:庫存頁在「共用」組顯示約剩 10 天;首頁「全部寵物」檢視時列在最上面且標題含兩隻名字;切到任一隻也看得到。
 6. 把連結的排程停用:只剩那條時庫存頁該項目顯示「排程已停用,無法推估」、首頁不出現「該買了」;還有別條時天數依剩下的排程重算。重新啟用後恢復。
@@ -79,7 +79,7 @@ export type NewInventoryItem = Omit<InventoryItem, "id" | "createdAt" | "updated
 
 Dexie 第 7 版(`src/data/db.ts`):其他表不變,加 `inventory: "id, updatedAt, dirty"`(`links` 是陣列不建索引;清單一次讀全部,量很小)。`SCHEMA_VERSION = 7`。
 
-`src/data/repos/inventoryRepo.ts`(比照 `scheduleRepo`):`add`、`update`、`softDelete`、`get`、`listActive()`(未刪除,依 `createdAt` 排序)、`restock(id, patch)`(就是 `update`,語意見 §4)、`unlinkSchedule(scheduleId)`(把每個未刪除項目裡指向它的連結拿掉;拿掉後 `links` 為空的項目軟刪除;都設 `dirty: 1`)。
+`src/data/repos/inventoryRepo.ts`(比照 `scheduleRepo`):`add`、`update`、`softDelete`、`get`、`listActive()`(未刪除,依 `createdAt` 排序)、`unlinkSchedule(scheduleId)`(把每個未刪除項目裡指向它的連結拿掉;拿掉後 `links` 為空的項目軟刪除;都設 `dirty: 1`)。
 
 `scheduleRepo.softDelete(id)` 多一步:同一個交易內呼叫 `inventoryRepo.unlinkSchedule(id)`(交易範圍含 `db.inventory`)。
 
@@ -138,7 +138,7 @@ export function restockPatch(item: InventoryItem, estimate: InventoryEstimate | 
 `src/components/todo/TodoList.tsx`:
 
 - restock 列:`ShoppingCart` 圖示(lucide)代替 CategoryDot、標題、灰字副標;Checkbox 打勾開 `RestockDialog`。`Group` 的分組邏輯不變(`petId` null 的列和備份列一樣沒有子標題)。
-- `src/components/inventory/RestockDialog.tsx`:包數(整數 ≥ 1,預設 1)、金額(整數元,可留空)、「確定入庫」。確定後呼叫 `inventoryRepo.restock(item.id, restockPatch(...))`;有金額再 `recordRepo.add({ petId, type: "expense", occurredAt: nowIso(), photoIds: [], payload: { amount, category: item.expenseCategory, item: item.name }, source: "manual" })`,`petId` 取 `linkedPetIds` 的第一隻(支出掛一隻就好;共用的對話框註明「支出記在 <寵物名> 下」)。兩步不在同一交易(records 與 inventory 分屬不同表,失敗各自 toast);支出建立失敗時庫存已入,提示「已入庫,但支出沒記成」。取消對話框 → 不打勾。
+- `src/components/inventory/RestockDialog.tsx`:包數(整數 ≥ 1,預設 1)、金額(整數元,可留空)、「確定入庫」。確定後呼叫 `inventoryRepo.update(item.id, restockPatch(...))`;有金額再 `recordRepo.add({ petId, type: "expense", occurredAt: nowIso(), photoIds: [], payload: { amount, category: item.expenseCategory, item: item.name }, source: "manual" })`,`petId` 取 `linkedPetIds` 的第一隻(支出掛一隻就好;共用的對話框註明「支出記在 <寵物名> 下」)。兩步不在同一交易(records 與 inventory 分屬不同表,失敗各自 toast);支出建立失敗時庫存已入,提示「已入庫,但支出沒記成」。取消對話框 → 不打勾。
 - 沒有「取消打勾」:入庫後列消失;反悔去庫存頁「校正剩餘量」。
 - 編輯頁的「買了一包」按鈕共用同一個 `RestockDialog`。
 
@@ -154,7 +154,7 @@ export function restockPatch(item: InventoryItem, estimate: InventoryEstimate | 
 
 | 欄位 | 控制項 | 規則 |
 |---|---|---|
-| 名稱 | Input + `RecentValues`(type `"expense"`、field `"item"`,跨寵物)| 1–60 字 |
+| 名稱 | Input(不接 `RecentValues`:該元件綁定紀錄表單型別)| 1–60 字 |
 | 單位 | ChoiceChips | 五選一,預設 g |
 | 一包多少 | number | > 0 |
 | 用這包的排程 | 動態列表(`useFieldArray`):每列 = select(全部寵物的啟用中排程「寵物名 · 排程標題」,已選過的排程不再列)+ 每次用量 number + 刪除列按鈕;底下「加一個排程」 | 至少一列;每列排程必選、用量 > 0;新增第一列時若排程型別預設內容有數值的 `amount`(餵食)或 `dose`(用藥)且用量仍是空的,帶入 |
@@ -202,4 +202,4 @@ e2e(Playwright,375px):`tests/e2e/inventory.spec.ts`
 ## 9. 文件同步
 
 - 規劃文件 v3 §6.6 的 inventory_items 改成 §2 的欄位(`links` 陣列、`stockAt`、`expenseCategory`,拿掉「屆時實作」);§9 M5 標記庫存已實作。
-- `CLAUDE.md` 規則段加:「庫存不扣紀錄:剩餘量由 `src/domain/inventory/estimate.ts` 照連結排程(可多條,每日消耗加總)按日推估,UI 經 `useInventory`;入庫走 `inventoryRepo.restock`,支出由 `RestockDialog` 另建 `expense` 紀錄;刪排程經 `inventoryRepo.unlinkSchedule` 拿掉連結。`inventory` 是同步表(`SYNC_TABLES`)也在備份裡。」
+- `CLAUDE.md` 規則段加:「庫存不扣紀錄:剩餘量由 `src/domain/inventory/estimate.ts` 照連結排程(可多條,每日消耗加總)按日推估,UI 經 `useInventory`;入庫 = `inventoryRepo.update(id, restockPatch(...))`,支出由 `RestockDialog` 另建 `expense` 紀錄;刪排程經 `inventoryRepo.unlinkSchedule` 拿掉連結。`inventory` 是同步表(`SYNC_TABLES`)也在備份裡。」
