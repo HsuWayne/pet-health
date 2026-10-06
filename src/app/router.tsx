@@ -14,6 +14,7 @@ const PetFormPage = lazy(() => import("@/pages/more/PetFormPage"));
 const QuickRecordSettingsPage = lazy(() => import("@/pages/more/QuickRecordSettingsPage"));
 const SchedulesPage = lazy(() => import("@/pages/more/SchedulesPage"));
 const ScheduleFormPage = lazy(() => import("@/pages/more/ScheduleFormPage"));
+const InventoryPage = lazy(() => import("@/pages/more/InventoryPage"));
 const BackupPage = lazy(() => import("@/pages/more/BackupPage"));
 const AccountPage = lazy(() => import("@/pages/more/AccountPage"));
 const PrivacyPage = lazy(() => import("@/pages/more/PrivacyPage"));
@@ -52,6 +53,7 @@ export const router = createBrowserRouter([
               { path: "schedules", element: <SchedulesPage /> },
               { path: "schedules/new", element: <ScheduleFormPage /> },
               { path: "schedules/:scheduleId", element: <ScheduleFormPage /> },
+              { path: "inventory", element: <InventoryPage /> },
               { path: "backup", element: <BackupPage /> },
               { path: "account", element: <AccountPage /> },
               { path: "privacy", element: <PrivacyPage /> },
