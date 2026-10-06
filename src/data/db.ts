@@ -1,5 +1,5 @@
 import { Dexie, type EntityTable } from "dexie";
-import type { Pet, PetRecord, Photo, Setting, Schedule } from "./types";
+import type { InventoryItem, Pet, PetRecord, Photo, Setting, Schedule } from "./types";
 
 export class AppDB extends Dexie {
   settings!: EntityTable<Setting, "key">;
@@ -7,6 +7,7 @@ export class AppDB extends Dexie {
   records!: EntityTable<PetRecord, "id">;
   photos!: EntityTable<Photo, "id">;
   schedules!: EntityTable<Schedule, "id">;
+  inventory!: EntityTable<InventoryItem, "id">;
 
   constructor(name = "pet-health") {
     super(name);
@@ -62,8 +63,17 @@ export class AppDB extends Dexie {
       .upgrade(async (tx) => {
         await tx.table("photos").toCollection().modify({ dirty: 1 });
       });
+    // M5: inventory. links is an array (no index); the list is read whole.
+    this.version(7).stores({
+      settings: "key",
+      pets: "id, archivedAt, updatedAt, dirty",
+      records: "id, petId, occurredAt, [petId+occurredAt], [petId+type+occurredAt], &occurrenceKey, dirty",
+      photos: "id, dirty",
+      schedules: "id, petId, updatedAt, dirty",
+      inventory: "id, updatedAt, dirty",
+    });
   }
 }
 
 export const db = new AppDB();
-export const SCHEMA_VERSION = 6;
+export const SCHEMA_VERSION = 7;

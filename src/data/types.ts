@@ -1,3 +1,5 @@
+import type { ExpenseCategory } from "@/domain/expense/categories";
+
 /** 1 = changed locally since the last successful push. rev = the server's revision of this row. */
 export type Dirty = 0 | 1;
 
@@ -134,3 +136,36 @@ export interface Schedule {
 }
 
 export type NewSchedule = Omit<Schedule, "id" | "createdAt" | "updatedAt" | "deletedAt" | "dirty" | "rev">;
+
+export const INVENTORY_UNITS = ["g", "ml", "顆", "包", "片"] as const;
+export type InventoryUnit = (typeof INVENTORY_UNITS)[number];
+
+/** One schedule that consumes the item; its pet is the schedule's pet. */
+export interface InventoryLink {
+  scheduleId: string;
+  qtyPerEvent: number; // > 0, used per occurrence of that schedule
+}
+
+/**
+ * Something a schedule uses up (kibble, a medication, litter). The remaining quantity is estimated
+ * from the linked schedules' daily occurrences, counted down from stockAt (src/domain/inventory/).
+ */
+export interface InventoryItem {
+  id: string;
+  name: string;
+  unit: InventoryUnit;
+  packageSize: number; // > 0, one package in `unit`
+  links: InventoryLink[]; // >= 1, distinct scheduleIds
+  stockQty: number; // >= 0, the quantity on hand at stockAt
+  stockAt: string; // YYYY-MM-DD the estimate counts down from (create, restock, correction)
+  leadDays: number; // 0-60, days before run-out to show "buy"
+  expenseCategory: ExpenseCategory; // category of the expense a restock creates
+  lastPurchasedAt?: string; // YYYY-MM-DD
+  createdAt: string;
+  updatedAt: string;
+  deletedAt?: string;
+  dirty: Dirty;
+  rev?: number;
+}
+
+export type NewInventoryItem = Omit<InventoryItem, "id" | "createdAt" | "updatedAt" | "deletedAt" | "dirty" | "rev">;

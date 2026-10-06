@@ -1,0 +1,63 @@
+import { beforeEach, describe, expect, it } from "vitest";
+import { db } from "@/data/db";
+import { inventoryRepo } from "@/data/repos/inventoryRepo";
+import { scheduleRepo } from "@/data/repos/scheduleRepo";
+import type { InventoryLink, NewInventoryItem } from "@/data/types";
+
+const item = (links: InventoryLink[], extra: Partial<NewInventoryItem> = {}): NewInventoryItem => ({
+  name: "飼料", unit: "g", packageSize: 2000, links, stockQty: 100, stockAt: "2026-10-01", leadDays: 3, expenseCategory: "food", ...extra,
+});
+const tick = () => new Promise((r) => setTimeout(r, 2));
+
+describe("inventoryRepo", () => {
+  beforeEach(async () => {
+    await db.inventory.clear();
+    await db.schedules.clear();
+  });
+
+  it("adds an item dirty, reads it back and lists alive items by creation", async () => {
+    const a = await inventoryRepo.add(item([{ scheduleId: "s1", qtyPerEvent: 50 }]));
+    expect(a.id).toHaveLength(36);
+    expect(a.dirty).toBe(1);
+    expect(await inventoryRepo.get(a.id)).toEqual(a);
+    await tick();
+    const b = await inventoryRepo.add(item([{ scheduleId: "s2", qtyPerEvent: 10 }]));
+    await tick();
+    const c = await inventoryRepo.add(item([{ scheduleId: "s3", qtyPerEvent: 10 }]));
+    await inventoryRepo.softDelete(b.id);
+    expect((await inventoryRepo.listActive()).map((i) => i.id)).toEqual([a.id, c.id]);
+    expect((await inventoryRepo.get(b.id))?.deletedAt).toBeDefined();
+  });
+
+  it("update bumps updatedAt and dirty, and removes an optional set to undefined", async () => {
+    const a = await inventoryRepo.add(item([{ scheduleId: "s1", qtyPerEvent: 50 }], { lastPurchasedAt: "2026-09-30" }));
+    await db.inventory.update(a.id, { dirty: 0 });
+    await tick();
+    await inventoryRepo.update(a.id, { stockQty: 500, lastPurchasedAt: undefined });
+    const got = await inventoryRepo.get(a.id);
+    expect(got?.stockQty).toBe(500);
+    expect(got).not.toHaveProperty("lastPurchasedAt");
+    expect(got?.dirty).toBe(1);
+    expect(got!.updatedAt > a.updatedAt).toBe(true);
+  });
+
+  it("unlinkSchedule drops the link, soft-deletes an item left without links and leaves others clean", async () => {
+    const shared = await inventoryRepo.add(item([{ scheduleId: "s1", qtyPerEvent: 100 }, { scheduleId: "s2", qtyPerEvent: 50 }]));
+    const only = await inventoryRepo.add(item([{ scheduleId: "s1", qtyPerEvent: 50 }]));
+    const other = await inventoryRepo.add(item([{ scheduleId: "s3", qtyPerEvent: 50 }]));
+    await db.inventory.toCollection().modify({ dirty: 0 });
+    await inventoryRepo.unlinkSchedule("s1");
+    expect((await inventoryRepo.get(shared.id))?.links).toEqual([{ scheduleId: "s2", qtyPerEvent: 50 }]);
+    expect((await inventoryRepo.get(shared.id))?.dirty).toBe(1);
+    expect((await inventoryRepo.get(only.id))?.deletedAt).toBeDefined();
+    expect((await inventoryRepo.get(other.id))?.dirty).toBe(0);
+  });
+
+  it("deleting a schedule unlinks it from inventory", async () => {
+    const s = await scheduleRepo.add({ petId: "p1", recordType: "feeding", title: "早餐", rule: { kind: "daily", times: ["08:00"] }, alertMinutesBefore: 0, active: true, startDate: "2026-09-01" });
+    const only = await inventoryRepo.add(item([{ scheduleId: s.id, qtyPerEvent: 50 }]));
+    await scheduleRepo.softDelete(s.id);
+    expect((await scheduleRepo.get(s.id))?.deletedAt).toBeDefined();
+    expect((await inventoryRepo.get(only.id))?.deletedAt).toBeDefined();
+  });
+});

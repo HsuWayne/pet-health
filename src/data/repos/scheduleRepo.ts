@@ -1,4 +1,5 @@
 import { db } from "@/data/db";
+import { inventoryRepo } from "@/data/repos/inventoryRepo";
 import type { NewSchedule, Schedule } from "@/data/types";
 import { nowIso } from "@/domain/time";
 
@@ -25,9 +26,13 @@ export const scheduleRepo = {
   async update(id: string, patch: Partial<NewSchedule>): Promise<void> {
     await db.schedules.update(id, { ...patch, updatedAt: nowIso(), dirty: 1 });
   },
+  /** Also drops the schedule from every inventory item that consumes it (an item left with no links goes too). */
   async softDelete(id: string): Promise<void> {
     const now = nowIso();
-    await db.schedules.update(id, { deletedAt: now, updatedAt: now, dirty: 1 });
+    await db.transaction("rw", [db.schedules, db.inventory], async () => {
+      await db.schedules.update(id, { deletedAt: now, updatedAt: now, dirty: 1 });
+      await inventoryRepo.unlinkSchedule(id);
+    });
   },
   get(id: string): Promise<Schedule | undefined> {
     return db.schedules.get(id);
