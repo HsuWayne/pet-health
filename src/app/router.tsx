@@ -15,6 +15,7 @@ const QuickRecordSettingsPage = lazy(() => import("@/pages/more/QuickRecordSetti
 const SchedulesPage = lazy(() => import("@/pages/more/SchedulesPage"));
 const ScheduleFormPage = lazy(() => import("@/pages/more/ScheduleFormPage"));
 const InventoryPage = lazy(() => import("@/pages/more/InventoryPage"));
+const InventoryFormPage = lazy(() => import("@/pages/more/InventoryFormPage"));
 const BackupPage = lazy(() => import("@/pages/more/BackupPage"));
 const AccountPage = lazy(() => import("@/pages/more/AccountPage"));
 const PrivacyPage = lazy(() => import("@/pages/more/PrivacyPage"));
@@ -54,6 +55,8 @@ export const router = createBrowserRouter([
               { path: "schedules/new", element: <ScheduleFormPage /> },
               { path: "schedules/:scheduleId", element: <ScheduleFormPage /> },
               { path: "inventory", element: <InventoryPage /> },
+              { path: "inventory/new", element: <InventoryFormPage /> },
+              { path: "inventory/:itemId", element: <InventoryFormPage /> },
               { path: "backup", element: <BackupPage /> },
               { path: "account", element: <AccountPage /> },
               { path: "privacy", element: <PrivacyPage /> },
