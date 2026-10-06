@@ -177,4 +177,12 @@ describe("POST /api/sync/push", () => {
     expect(body.accepted).toHaveLength(500);
     console.info(`push 500 rows took ${Date.now() - started} ms (Miniflare, wall clock)`);
   }, 60_000);
+
+  it("stores an inventory row like any other table", async () => {
+    const { status, body } = await push([row("inventory", "i1", t1, { name: "飼料", links: [{ scheduleId: "s1", qtyPerEvent: 50 }] })]);
+    expect(status).toBe(200);
+    expect(body.accepted).toHaveLength(1);
+    const stored = await t.db.prepare("SELECT data FROM sync_rows WHERE table_name = 'inventory' AND id = 'i1'").first<{ data: string }>();
+    expect(JSON.parse(stored!.data)).toMatchObject({ name: "飼料" });
+  });
 });

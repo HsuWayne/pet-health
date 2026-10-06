@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { db } from "@/data/db";
+import { inventoryRepo } from "@/data/repos/inventoryRepo";
 import { petRepo } from "@/data/repos/petRepo";
 import { photoRepo } from "@/data/repos/photoRepo";
 import { recordRepo } from "@/data/repos/recordRepo";
@@ -26,20 +27,28 @@ function serverPet(id: string, updatedAt: string, rev: number, extra: Record<str
 
 describe("syncRepo", () => {
   beforeEach(async () => {
-    await Promise.all([db.pets.clear(), db.records.clear(), db.schedules.clear(), db.photos.clear(), db.settings.clear()]);
+    await Promise.all([db.pets.clear(), db.records.clear(), db.schedules.clear(), db.inventory.clear(), db.photos.clear(), db.settings.clear()]);
   });
 
-  it("counts and collects dirty rows across the three tables, stripping dirty/rev", async () => {
+  it("counts and collects dirty rows across the four tables, stripping dirty/rev", async () => {
     const pet = await newPet();
     await newRecord(pet.id);
-    await scheduleRepo.add({ petId: pet.id, recordType: "medication", title: "藥", rule: { kind: "daily", times: ["08:00"] }, alertMinutesBefore: 0, active: true, startDate: "2026-09-01" });
-    expect(await syncRepo.countDirty()).toBe(3);
+    const s = await scheduleRepo.add({ petId: pet.id, recordType: "medication", title: "藥", rule: { kind: "daily", times: ["08:00"] }, alertMinutesBefore: 0, active: true, startDate: "2026-09-01" });
+    await inventoryRepo.add({ name: "飼料", unit: "g", packageSize: 2000, links: [{ scheduleId: s.id, qtyPerEvent: 50 }], stockQty: 100, stockAt: "2026-10-01", leadDays: 3, expenseCategory: "food" });
+    expect(await syncRepo.countDirty()).toBe(4);
     const rows = await syncRepo.collectDirty(10);
-    expect(rows.map((r) => r.table)).toEqual(["pets", "records", "schedules"]);
+    expect(rows.map((r) => r.table)).toEqual(["pets", "records", "schedules", "inventory"]);
     expect(rows[0]).toMatchObject({ id: pet.id, updatedAt: pet.updatedAt });
     expect(rows[0].data).not.toHaveProperty("dirty");
     expect(rows[0].data).toMatchObject({ name: "小黑" });
+    expect(rows[3].data).toMatchObject({ name: "飼料", links: [{ scheduleId: s.id, qtyPerEvent: 50 }] });
     expect(await syncRepo.collectDirty(2)).toHaveLength(2);
+  });
+
+  it("applyPulled writes an inventory row clean with its rev", async () => {
+    const row: ServerRow = { table: "inventory", id: "i1", rev: 5, updatedAt: t1, data: { id: "i1", name: "遠端飼料", unit: "g", packageSize: 1, links: [], stockQty: 0, stockAt: "2026-10-01", leadDays: 3, expenseCategory: "food", createdAt: t0, updatedAt: t1 } };
+    await syncRepo.applyPulled([row], 5);
+    expect(await db.inventory.get("i1")).toMatchObject({ name: "遠端飼料", dirty: 0, rev: 5 });
   });
 
   it("markClean clears dirty and stores rev, but keeps a row edited in flight dirty", async () => {
@@ -106,6 +115,7 @@ describe("syncRepo", () => {
   it("wipeLocal clears everything except the account cache", async () => {
     const pet = await newPet();
     await newRecord(pet.id);
+    await inventoryRepo.add({ name: "飼料", unit: "g", packageSize: 1, links: [], stockQty: 0, stockAt: "2026-10-01", leadDays: 3, expenseCategory: "food" });
     await settingsRepo.set(SETTING_KEYS.account, { user: { id: "u" } });
     await settingsRepo.set(SETTING_KEYS.currentPetId, pet.id);
     await settingsRepo.set(SETTING_KEYS.syncCursor, 9);
@@ -113,6 +123,7 @@ describe("syncRepo", () => {
     await syncRepo.wipeLocal();
     expect(await db.pets.count()).toBe(0);
     expect(await db.records.count()).toBe(0);
+    expect(await db.inventory.count()).toBe(0);
     expect(await settingsRepo.get(SETTING_KEYS.currentPetId, null)).toBeNull();
     expect(await syncRepo.getCursor()).toBe(0);
     expect(await syncRepo.getSyncHouseholdId()).toBeNull();

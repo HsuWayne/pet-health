@@ -18,7 +18,7 @@ function table(name: SyncTable): Table<SyncableRow, string> {
   return db.table(name) as Table<SyncableRow, string>;
 }
 
-const SYNC_STORES = [db.pets, db.records, db.schedules];
+const SYNC_STORES = [db.pets, db.records, db.schedules, db.inventory];
 
 export const syncRepo = {
   async countDirty(): Promise<number> {
@@ -85,9 +85,9 @@ export const syncRepo = {
 
   /** Everything goes except the account cache (the user stays signed in); syncHouseholdId goes too, a wiped device holds no household's data. */
   async wipeLocal(): Promise<void> {
-    await db.transaction("rw", [db.pets, db.records, db.photos, db.schedules, db.settings], async () => {
+    await db.transaction("rw", [db.pets, db.records, db.photos, db.schedules, db.inventory, db.settings], async () => {
       const account = await db.settings.get(SETTING_KEYS.account);
-      await Promise.all([db.pets.clear(), db.records.clear(), db.photos.clear(), db.schedules.clear(), db.settings.clear()]);
+      await Promise.all([db.pets.clear(), db.records.clear(), db.photos.clear(), db.schedules.clear(), db.inventory.clear(), db.settings.clear()]);
       if (account) await db.settings.put(account);
     });
   },

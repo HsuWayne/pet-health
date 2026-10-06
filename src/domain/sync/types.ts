@@ -51,7 +51,7 @@ export interface InviteInfo {
   status: InviteStatus;
 }
 
-export const SYNC_TABLES = ["pets", "records", "schedules"] as const;
+export const SYNC_TABLES = ["pets", "records", "schedules", "inventory"] as const;
 export type SyncTable = (typeof SYNC_TABLES)[number];
 
 /** One client row in transit; `data` is the whole row minus the client-only `dirty` and `rev`. */
