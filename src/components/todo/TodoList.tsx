@@ -1,13 +1,15 @@
-import { Cake, TriangleAlert } from "lucide-react";
+import { Cake, ShoppingCart, TriangleAlert } from "lucide-react";
 import { useRef, useState } from "react";
 import { Link } from "react-router";
 import { toast } from "sonner";
 import { CategoryDot } from "@/components/CategoryDot";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
+import { RestockDialog } from "@/components/inventory/RestockDialog";
 import { useRecordSheet } from "@/components/record/RecordSheetProvider";
 import { Checkbox } from "@/components/ui/checkbox";
 import { recordRepo } from "@/data/repos/recordRepo";
 import { todoRepo } from "@/data/repos/todoRepo";
+import { estimateInventory, linkedPetIds } from "@/domain/inventory/estimate";
 import { ALL_PETS } from "@/domain/pet";
 import { fromDayKey } from "@/domain/time";
 import type { TodoItem } from "@/domain/todo/buildTodos";
@@ -30,13 +32,18 @@ function shortDate(key: string): string {
 }
 
 export function TodoList({ days, selection, showOverdueGroup }: TodoListProps) {
-  const { items, schedules, pets, loading } = useTodos(days, selection);
+  const { items, schedules, pets, allPets, inventory, allSchedules, loading } = useTodos(days, selection);
   const sheet = useRecordSheet();
   const [confirmItem, setConfirmItem] = useState<TodoItem | null>(null);
+  const [restockItem, setRestockItem] = useState<TodoItem | null>(null);
   const tickedHere = useRef<Set<string>>(new Set());
   if (loading) return null;
 
   const toggle: Toggle = async (item, checked) => {
+    if (item.kind === "restock") {
+      if (checked) setRestockItem(item);
+      return;
+    }
     const schedule = schedules.find((s) => s.id === item.scheduleId);
     if (!schedule) return;
     if (checked) {
@@ -117,6 +124,21 @@ export function TodoList({ days, selection, showOverdueGroup }: TodoListProps) {
       ) : (
         <Group items={items} groupByPet={groupByPet} petName={petName} detailOf={detailOf} showDate={false} onToggle={toggle} onOpen={open} />
       )}
+      {(() => {
+        const inv = inventory.find((i) => i.id === restockItem?.inventoryId) ?? null;
+        const activeIds = new Set(allPets.map((p) => p.id));
+        const usable = allSchedules.filter((s) => activeIds.has(s.petId));
+        const firstPetId = inv ? linkedPetIds(inv, usable)[0] : undefined;
+        const expensePet = allPets.find((p) => p.id === firstPetId);
+        return (
+          <RestockDialog
+            item={inv}
+            estimate={inv ? estimateInventory(inv, usable, today) : null}
+            expensePet={expensePet ? { id: expensePet.id, name: expensePet.name } : null}
+            onClose={() => setRestockItem(null)}
+          />
+        );
+      })()}
       <ConfirmDialog
         open={confirmItem !== null}
         onOpenChange={(o) => !o && setConfirmItem(null)}
@@ -162,7 +184,9 @@ function Group({ heading, items, groupByPet, petName, detailOf, showDate, onTogg
   return (
     <div className="overflow-hidden rounded-card bg-card shadow-card">
       {heading && <h2 className="px-4 pt-3 font-heading text-base">{heading}</h2>}
-      {[...buckets.entries()].map(([petId, list]) => (
+      {[...buckets.entries()]
+        .sort((a, b) => Number(a[0] !== null) - Number(b[0] !== null))
+        .map(([petId, list]) => (
         <div key={petId ?? "none"}>
           {groupByPet && petId && <h3 className="px-4 pt-2 text-xs font-semibold text-muted-foreground">{petName(petId)}</h3>}
           <ul>
@@ -194,6 +218,18 @@ function Row({ item, detail, showDate, onToggle, onOpen }: { item: TodoItem; det
       <li className="flex min-h-12 items-center gap-3 border-b border-border px-4 last:border-b-0">
         <Cake size={20} aria-hidden="true" className="shrink-0 text-primary" />
         <span className="flex-1 text-sm font-semibold">{item.title}</span>
+      </li>
+    );
+  }
+  if (item.kind === "restock") {
+    return (
+      <li className="flex min-h-12 items-center gap-3 border-b border-border px-4 last:border-b-0">
+        <Checkbox aria-label={item.title} checked={false} onCheckedChange={(checked) => void onToggle(item, checked)} className="size-5" />
+        <ShoppingCart size={20} aria-hidden="true" className="shrink-0 text-primary" />
+        <span className="min-w-0 flex-1 text-sm">
+          <span className="block">{item.title}</span>
+          {item.subtitle && <span className="block text-xs text-muted-foreground">{item.subtitle}</span>}
+        </span>
       </li>
     );
   }
