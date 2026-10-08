@@ -1,5 +1,6 @@
 import { db } from "@/data/db";
-import type { InventoryItem, NewInventoryItem } from "@/data/types";
+import type { InventoryItem, NewInventoryItem, Schedule } from "@/data/types";
+import { estimateInventory } from "@/domain/inventory/estimate";
 import { nowIso } from "@/domain/time";
 
 function alive(i: InventoryItem): boolean {
@@ -30,6 +31,20 @@ export const inventoryRepo = {
   },
   async listActive(): Promise<InventoryItem[]> {
     return (await db.inventory.toArray()).filter(alive).sort(byCreated);
+  },
+  /**
+   * Before a schedule's consumption rate changes (paused, resumed, rule edited): freeze every linked
+   * item at what `schedules` (the pre-change state) says is left today, counted from today, so the
+   * old rate stops here and the new one only applies from now on. No estimate = keep the quantity.
+   * Joins the caller's transaction when there is one.
+   */
+  async rebaselineForSchedule(scheduleId: string, schedules: Schedule[], today: string): Promise<void> {
+    const now = nowIso();
+    for (const item of (await db.inventory.toArray()).filter(alive)) {
+      if (!item.links.some((l) => l.scheduleId === scheduleId)) continue;
+      const estimate = estimateInventory(item, schedules, today);
+      await db.inventory.update(item.id, { ...(estimate ? { stockQty: estimate.remaining } : {}), stockAt: today, updatedAt: now, dirty: 1 });
+    }
   },
   /** Drops every link to the schedule; an item left without links is soft-deleted. Joins the caller's transaction when there is one. */
   async unlinkSchedule(scheduleId: string): Promise<void> {

@@ -175,6 +175,7 @@ export function restockPatch(item: InventoryItem, estimate: InventoryEstimate | 
 
 - 連結的排程被另一台裝置刪除(同步拉下 `deletedAt`):`unlinkSchedule` 只在本機刪排程時跑,連結會留著;`usableSchedule` 視它為不可用,清單頁該排程標題顯示「(已刪除)」,其他連結照算;全部不可用時 estimate 為 null、無待辦;使用者編輯項目時表單把失效的連結列標成「排程已刪除」讓他刪掉。
 - 排程換了寵物(排程表單編輯時可以改寵物):寵物是即時從排程推的,清單與待辦自動跟著換,不需要處理。
+- 排程停用、重新啟用、改規則或起訖日(使用者 2026-10-08 裁示「暫停期間不消耗」):`scheduleRepo.update` 在套用變更前,先用**改之前**的排程算出每個連結項目今天的剩餘量,存成 `stockQty` 並把 `stockAt` 設為今天(`inventoryRepo.rebaselineForSchedule`);沒有推估值(唯一連結本來就停用)時只重設 `stockAt`。停用時剩餘量凍結,啟用時從今天接續,改規則時舊速率算到今天、新速率往後。只改標題等不影響次數的欄位不重設。
 - 已封存的寵物:`usePets` 不含它,其排程不在 `allSchedules`(`scheduleRepo.listActive` 不過濾封存,所以 `buildTodos` 與 `useInventory` 以 `pets` 過濾 `allSchedules`),連結視為不可用。
 - 表單數值用 `toNumberOrUndefined`,空字串視為未填。
 

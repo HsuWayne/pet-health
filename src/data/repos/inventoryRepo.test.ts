@@ -3,6 +3,7 @@ import { db } from "@/data/db";
 import { inventoryRepo } from "@/data/repos/inventoryRepo";
 import { scheduleRepo } from "@/data/repos/scheduleRepo";
 import type { InventoryLink, NewInventoryItem } from "@/data/types";
+import { dayKey } from "@/domain/time";
 
 const item = (links: InventoryLink[], extra: Partial<NewInventoryItem> = {}): NewInventoryItem => ({
   name: "飼料", unit: "g", packageSize: 2000, links, stockQty: 100, stockAt: "2026-10-01", leadDays: 3, expenseCategory: "food", ...extra,
@@ -59,5 +60,46 @@ describe("inventoryRepo", () => {
     await scheduleRepo.softDelete(s.id);
     expect((await scheduleRepo.get(s.id))?.deletedAt).toBeDefined();
     expect((await inventoryRepo.get(only.id))?.deletedAt).toBeDefined();
+  });
+});
+
+describe("schedule rate changes re-baseline linked inventory", () => {
+  const today = dayKey(new Date());
+  const daysAgo = (n: number) => dayKey(new Date(Date.now() - n * 86_400_000));
+  const feeding = { petId: "p1", recordType: "feeding", title: "早餐", rule: { kind: "daily" as const, times: ["08:00", "18:00"] }, alertMinutesBefore: 0, active: true, startDate: "2026-01-01" };
+
+  beforeEach(async () => {
+    await db.inventory.clear();
+    await db.schedules.clear();
+  });
+
+  it("pausing freezes the stock at today's estimate; resuming restarts the countdown from today", async () => {
+    const s = await scheduleRepo.add(feeding);
+    // 1000 g three days ago at 100 g/day: 700 g left now.
+    const i = await inventoryRepo.add(item([{ scheduleId: s.id, qtyPerEvent: 50 }], { stockQty: 1000, stockAt: daysAgo(3) }));
+    await db.inventory.update(i.id, { dirty: 0 });
+
+    await scheduleRepo.update(s.id, { active: false });
+    expect(await inventoryRepo.get(i.id)).toMatchObject({ stockQty: 700, stockAt: today, dirty: 1 });
+
+    await db.inventory.update(i.id, { dirty: 0, stockAt: daysAgo(7) });
+    await scheduleRepo.update(s.id, { active: true });
+    // Nothing consumed while paused: the 700 g carries over, counted from today.
+    expect(await inventoryRepo.get(i.id)).toMatchObject({ stockQty: 700, stockAt: today, dirty: 1 });
+  });
+
+  it("a rule change applies the old rate up to today and leaves the new rate for later", async () => {
+    const s = await scheduleRepo.add(feeding);
+    const i = await inventoryRepo.add(item([{ scheduleId: s.id, qtyPerEvent: 50 }], { stockQty: 1000, stockAt: daysAgo(2) }));
+    await scheduleRepo.update(s.id, { rule: { kind: "daily", times: ["08:00"] } });
+    expect(await inventoryRepo.get(i.id)).toMatchObject({ stockQty: 800, stockAt: today });
+  });
+
+  it("an edit that keeps the rate (title, or the same active/rule values) leaves inventory alone", async () => {
+    const s = await scheduleRepo.add(feeding);
+    const i = await inventoryRepo.add(item([{ scheduleId: s.id, qtyPerEvent: 50 }], { stockQty: 1000, stockAt: daysAgo(3) }));
+    await db.inventory.update(i.id, { dirty: 0 });
+    await scheduleRepo.update(s.id, { title: "改", active: true, rule: { kind: "daily", times: ["08:00", "18:00"] } });
+    expect(await inventoryRepo.get(i.id)).toMatchObject({ stockQty: 1000, stockAt: daysAgo(3), dirty: 0 });
   });
 });
