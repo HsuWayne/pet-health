@@ -368,7 +368,7 @@ wrangler.toml     Worker、D1、R2、Cron、Static Assets 綁定
 
 **inventory(庫存,M5 已實作)**:name, unit('g' / 'ml' / '顆' / '包' / '片'), packageSize, links[{ scheduleId, qtyPerEvent }](一個以上;多隻寵物共用就連多個排程), stockQty, stockAt(推估基準日), leadDays(到貨前置), expenseCategory(入庫建支出用), lastPurchasedAt。推算:每日消耗 = Σ qtyPerEvent × 該排程每日次數;剩餘 = stockQty − 每日消耗 × 自 stockAt 經過天數;建議購買日 = 用完日 − leadDays。不扣實際紀錄。
 
-**toys(玩具箱)**:name, category, photoId, favorite, cleaningIntervalDays?, lastCleanedAt?, archivedAt?。清洗到期 = lastCleanedAt + interval < 今天,會出現在今日待辦。
+**toys(玩具箱,M5 已實作)**:name, category('chew' / 'ball' / 'rope' / 'plush' / 'puzzle' / 'other'), petId(null = 共用), photoId?, favorite, cleaningIntervalDays?(1–365), cleanings[](清洗日,最新在前,最多 50 筆;上次清洗 = cleanings[0]), archivedAt?。清洗到期 = (cleanings[0] 或建立日)+ 週期 ≤ 今天,出現在今日待辦「該洗了」,打勾記一筆清洗日。已封存才能刪除。清洗歷史不建紀錄型別(共用玩具沒有寵物可掛)。
 
 **places(地點)**:name, category, lat, lng, note。
 
@@ -529,7 +529,7 @@ pet-health-backup-2026-09-17.zip
 以下四項互不依賴,想到哪個做哪個(都經過同步層,不需要額外後端工作):
 - **皮膚熱區圖**:內建「狗」「貓」各一組六視角**範例圖**與預設熱區(百分比座標)。範例圖來源必須是可再散布的授權(CC0、公有領域,或自行繪製線稿),因為上架版會隨 App 發佈;不可直接用搜尋到的照片。使用者可在寵物資料內逐視角上傳自家寵物照片取代,上傳後顯示預設熱區讓使用者拖曳微調,結果存 `pets.bodyViews`
 - **庫存與採購提醒**:第 6.6 章模型;「該買了」進今日待辦(已實作,見 `docs/superpowers/specs/2026-10-06-m5-inventory-design.md`)
-- **玩具箱**:清洗週期、封存、兩段式刪除
+- **玩具箱(已實作)**:清洗週期、封存、兩段式刪除;清洗歷史存在 toys.cleanings(第 6.6 章)
 - **出去玩 GPS**:前景 `watchPosition` + Wake Lock;路線存進 outing.route;Leaflet 顯示;打包清單(子階層待辦);地點收藏(places)
 
 ### M6 選配:推播(第 7.3 章)
