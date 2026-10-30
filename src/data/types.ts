@@ -169,3 +169,33 @@ export interface InventoryItem {
 }
 
 export type NewInventoryItem = Omit<InventoryItem, "id" | "createdAt" | "updatedAt" | "deletedAt" | "dirty" | "rev">;
+
+export const TOY_CATEGORIES = ["chew", "ball", "rope", "plush", "puzzle", "other"] as const;
+export type ToyCategory = (typeof TOY_CATEGORIES)[number];
+export const TOY_CATEGORY_LABEL: Record<ToyCategory, string> = { chew: "咬咬", ball: "球類", rope: "繩結", plush: "絨毛", puzzle: "益智", other: "其他" };
+
+/**
+ * A toy in the household's box. Cleaning history lives here (no record type): a toy may be shared
+ * by every pet, and a record always belongs to one pet. Due dates are computed in src/domain/toys/.
+ */
+export interface Toy {
+  id: string;
+  name: string; // 1-40 chars
+  category: ToyCategory;
+  /** The pet it belongs to; null = shared by the household (stored as null, not omitted). */
+  petId: string | null;
+  photoId?: string;
+  favorite: boolean;
+  /** 1-365; absent = no cleaning reminder. */
+  cleaningIntervalDays?: number;
+  /** Cleaning days (YYYY-MM-DD), newest first, distinct, at most 50. cleanings[0] is the last cleaning. */
+  cleanings: string[];
+  archivedAt?: string;
+  createdAt: string;
+  updatedAt: string;
+  deletedAt?: string;
+  dirty: Dirty;
+  rev?: number;
+}
+
+export type NewToy = Omit<Toy, "id" | "createdAt" | "updatedAt" | "deletedAt" | "dirty" | "rev">;
