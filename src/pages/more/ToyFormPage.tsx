@@ -11,7 +11,7 @@ import { EmptyState } from "@/components/EmptyState";
 import { PhotoThumb } from "@/components/PhotoThumb";
 import { ChoiceChips } from "@/components/form/ChoiceChips";
 import { Field } from "@/components/form/Field";
-import { toIntOrUndefined } from "@/components/form/formUtils";
+import { toNumberOrUndefined } from "@/components/form/formUtils";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
@@ -136,7 +136,8 @@ export default function ToyFormPage() {
   return (
     <>
       <TopBar title={isEdit ? "編輯玩具" : "新增玩具"} back />
-      <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-4 px-4 pb-8">
+      {/* noValidate: zod reports every rule (a decimal interval, a future date) with one wording; browsers differ on native constraint bubbles and iOS skips them. */}
+      <form noValidate onSubmit={form.handleSubmit(onSubmit)} className="space-y-4 px-4 pb-8">
         <div className="flex flex-col items-center gap-3 py-2">
           {photoId ? (
             <PhotoThumb photoId={photoId} size={96} alt="玩具照片" />
@@ -178,7 +179,7 @@ export default function ToyFormPage() {
         </div>
 
         <Field label="清洗週期(天,可留空)" htmlFor="toy-interval" error={err.cleaningIntervalDays?.message} hint={isEdit && view ? `目前:${cleaningText(view.status)}` : "到期時首頁會出現「該洗了」"}>
-          <Input id="toy-interval" type="number" inputMode="numeric" min="1" max="365" step="1" className={input} {...form.register("cleaningIntervalDays", { setValueAs: toIntOrUndefined })} />
+          <Input id="toy-interval" type="number" inputMode="numeric" min="1" max="365" className={input} {...form.register("cleaningIntervalDays", { setValueAs: toNumberOrUndefined })} />
         </Field>
 
         {!isEdit && (

@@ -25,6 +25,10 @@ test("a toy with a cleaning interval shows up as due, ticking records today, and
   await page.getByLabel("名稱").fill("繩結球");
   await page.getByRole("radio", { name: "繩結" }).click();
   await page.getByRole("radio", { name: "小黑" }).click();
+  // a decimal interval is rejected, not truncated
+  await page.getByLabel("清洗週期(天,可留空)").fill("1.5");
+  await page.getByRole("button", { name: "儲存" }).click();
+  await expect(page.getByRole("alert")).toHaveText("請填 1–365 的整數天數");
   await page.getByLabel("清洗週期(天,可留空)").fill("7");
   await page.getByLabel("上次清洗日(可留空)").fill(dayKeyDaysAgo(10));
   expect(await noOverflow(page)).toBe(false);
