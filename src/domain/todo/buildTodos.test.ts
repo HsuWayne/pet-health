@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { InventoryItem, Pet, PetRecord, Schedule } from "@/data/types";
+import type { InventoryItem, Pet, PetRecord, Schedule, Toy } from "@/data/types";
 import { buildTodos, dueScheduleCount, expectedKeys, nextDueAt, todoWindow } from "@/domain/todo/buildTodos";
 
 const pet = (id: string, extra: Partial<Pet> = {}): Pet => ({ id, name: id === "p1" ? "小黑" : "咪咪", species: "dog", sex: "unknown", chipHistory: [], anniversaries: [], createdAt: "", updatedAt: "", dirty: 0, ...extra });
@@ -7,7 +7,7 @@ const sched = (id: string, petId: string, extra: Partial<Schedule> = {}): Schedu
   id, petId, recordType: "medication", title: "藥", rule: { kind: "daily", times: ["08:00", "18:00"] }, alertMinutesBefore: 0, active: true, startDate: "2026-09-01", createdAt: "", updatedAt: "", dirty: 0, ...extra,
 });
 const rec = (id: string, occurrenceKey: string, type = "medication"): PetRecord => ({ id, petId: "p1", type, occurredAt: "2026-09-22T00:00:00.000Z", photoIds: [], payload: {}, source: "todo", occurrenceKey, createdAt: "", updatedAt: "", dirty: 0 });
-const base = { pets: [pet("p1")], allPets: [pet("p1")], records: [] as PetRecord[], inventory: [] as InventoryItem[], allSchedules: [] as Schedule[], today: "2026-09-23", lastBackupAt: "2026-09-20T00:00:00.000Z" };
+const base = { pets: [pet("p1")], allPets: [pet("p1")], records: [] as PetRecord[], inventory: [] as InventoryItem[], toys: [] as Toy[], allSchedules: [] as Schedule[], today: "2026-09-23", lastBackupAt: "2026-09-20T00:00:00.000Z" };
 
 describe("todoWindow / expectedKeys", () => {
   it("window is the 7 days before today plus today", () => {
@@ -153,5 +153,44 @@ describe("buildTodos restock rows", () => {
     const items = buildTodos({ ...base, schedules: [], allSchedules: [s1], inventory: [inv("i1", [{ scheduleId: "s1", qtyPerEvent: 50 }])], days: ["2026-09-23"] });
     expect(items.filter((i) => i.kind === "restock")).toHaveLength(1);
     expect(dueScheduleCount(items, new Date(2026, 8, 23, 23))).toBe(0);
+  });
+});
+
+const toy = (id: string, extra: Partial<Toy> = {}): Toy => ({
+  id, name: "繩結球", category: "rope", petId: "p1", favorite: false, cleaningIntervalDays: 7, cleanings: ["2026-09-10"], createdAt: "2026-09-01T00:00:00.000Z", updatedAt: "", dirty: 0, ...extra,
+});
+
+describe("buildTodos toy cleaning rows", () => {
+  const s1 = sched("s1", "p1");
+
+  it("appears on today only when due, after restock rows and before schedule rows", () => {
+    const items = buildTodos({ ...base, schedules: [s1], allSchedules: [s1], inventory: [inv("i1", [{ scheduleId: "s1", qtyPerEvent: 50 }])], toys: [toy("t1")], days: ["2026-09-22", "2026-09-23"] });
+    expect(items.filter((i) => i.dayKey === "2026-09-22").map((i) => i.kind)).toEqual(["schedule", "schedule"]);
+    expect(items.filter((i) => i.dayKey === "2026-09-23").map((i) => i.kind)).toEqual(["restock", "toy_clean", "schedule", "schedule"]);
+    const row = items.find((i) => i.kind === "toy_clean")!;
+    expect(row).toMatchObject({ key: "toy:t1:2026-09-23", petId: "p1", title: "該洗 繩結球 了", subtitle: "上次 9/10", toyId: "t1", done: false, overdue: false, editable: true, tone: "warn" });
+    expect(row.time).toBeUndefined();
+    const notDue = buildTodos({ ...base, schedules: [], toys: [toy("t1", { cleanings: ["2026-09-20"] })], days: ["2026-09-23"] });
+    expect(notDue.filter((i) => i.kind === "toy_clean")).toHaveLength(0);
+  });
+
+  it("skips archived toys, toys without an interval, and toys of a pet outside the scope", () => {
+    const items = buildTodos({ ...base, schedules: [], toys: [toy("t1", { archivedAt: "2026-09-20T00:00:00.000Z" }), toy("t2", { cleaningIntervalDays: undefined }), toy("t3", { petId: "p2" })], days: ["2026-09-23"] });
+    expect(items.filter((i) => i.kind === "toy_clean")).toHaveLength(0);
+  });
+
+  it("a toy of an archived pet is skipped", () => {
+    const items = buildTodos({ ...base, schedules: [], toys: [toy("t1", { petId: "archived" })], days: ["2026-09-23"] });
+    expect(items.filter((i) => i.kind === "toy_clean")).toHaveLength(0);
+  });
+
+  it("a shared toy shows in a single-pet scope with no pet, and overdue toys come first", () => {
+    const shared = toy("t1", { petId: null, cleanings: ["2026-09-14"] }); // due 09-21: 2 days overdue
+    const own = toy("t2", { cleanings: ["2026-09-01"] }); // due 09-08: 15 days overdue
+    const onTime = toy("t3", { cleanings: ["2026-09-16"], name: "沒洗過" }); // due today
+    const items = buildTodos({ ...base, schedules: [], toys: [shared, own, onTime], days: ["2026-09-23"] });
+    expect(items.filter((i) => i.kind === "toy_clean").map((i) => [i.toyId, i.petId, i.tone])).toEqual([["t2", "p1", "warn"], ["t1", null, "warn"], ["t3", "p1", undefined]]);
+    const never = buildTodos({ ...base, schedules: [], toys: [toy("t4", { cleanings: [], createdAt: "2026-09-10T00:00:00.000Z" })], days: ["2026-09-23"] });
+    expect(never.find((i) => i.kind === "toy_clean")?.subtitle).toBe("還沒洗過");
   });
 });

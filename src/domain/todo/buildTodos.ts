@@ -1,17 +1,18 @@
 import { differenceInYears } from "date-fns";
-import type { InventoryItem, Pet, PetRecord, Schedule } from "@/data/types";
+import type { InventoryItem, Pet, PetRecord, Schedule, Toy } from "@/data/types";
 import { backupStatus } from "@/domain/backupStatus";
 import { estimateInventory, linkedPetIds } from "@/domain/inventory/estimate";
 import { daysLeftText } from "@/domain/inventory/format";
 import { occurrenceKey, occurrencesOn } from "@/domain/schedule/occurrences";
 import { dayKey, fromDayKey, timeKey } from "@/domain/time";
+import { cleaningStatus, lastCleanedText } from "@/domain/toys/cleaning";
 
 export const TODO_WINDOW_DAYS = 7;
 
 export interface TodoItem {
-  /** schedule: the occurrenceKey; anniversary: `anniv:<petId>:<id>:<day>`; backup: `backup:<day>`; restock: `restock:<itemId>:<day>` */
+  /** schedule: the occurrenceKey; anniversary: `anniv:<petId>:<id>:<day>`; backup: `backup:<day>`; restock: `restock:<itemId>:<day>`; toy_clean: `toy:<toyId>:<day>` */
   key: string;
-  kind: "schedule" | "anniversary" | "backup" | "restock";
+  kind: "schedule" | "anniversary" | "backup" | "restock" | "toy_clean";
   petId: string | null;
   dayKey: string;
   time?: string;
@@ -19,7 +20,8 @@ export interface TodoItem {
   recordType?: string;
   scheduleId?: string;
   inventoryId?: string;
-  /** restock: how long the stock lasts. */
+  toyId?: string;
+  /** restock: how long the stock lasts; toy_clean: the last cleaning. */
   subtitle?: string;
   done: boolean;
   recordId?: string;
@@ -35,6 +37,8 @@ export interface BuildTodosInput {
   pets: Pet[];
   records: PetRecord[];
   inventory: InventoryItem[];
+  /** Every toy that is not soft-deleted; archived ones are skipped here. */
+  toys: Toy[];
   /** Every active schedule (any pet): a shared item's estimate must not depend on the selected pet. */
   allSchedules: Schedule[];
   /** Every unarchived pet, for the shared-row names and to ignore archived pets' schedules. */
@@ -80,7 +84,7 @@ function anniversaryRows(pet: Pet, day: string): TodoItem[] {
   return rows;
 }
 
-const KIND_RANK: Record<TodoItem["kind"], number> = { anniversary: 0, backup: 1, restock: 2, schedule: 3 };
+const KIND_RANK: Record<TodoItem["kind"], number> = { anniversary: 0, backup: 1, restock: 2, toy_clean: 3, schedule: 4 };
 
 /** "該買了" rows for today, soonest run-out first: an item whose pets are in scope and whose estimate says buy. */
 function restockRows(input: BuildTodosInput, petIndex: Map<string, number>): TodoItem[] {
@@ -115,6 +119,35 @@ function restockRows(input: BuildTodosInput, petIndex: Map<string, number>): Tod
   return rows.sort((a, b) => a.daysLeft - b.daysLeft || a.petRank - b.petRank).map((r) => r.item);
 }
 
+/** "該洗了" rows for today, most overdue first: a toy with a due cleaning whose pet is in scope (a shared toy always is). */
+function toyCleanRows(input: BuildTodosInput, petIndex: Map<string, number>): TodoItem[] {
+  const { toys, today } = input;
+  const rows: { daysUntilDue: number; petRank: number; item: TodoItem }[] = [];
+  for (const toy of toys) {
+    const status = cleaningStatus(toy, today);
+    if (!status?.needsClean) continue;
+    if (toy.petId !== null && !petIndex.has(toy.petId)) continue;
+    rows.push({
+      daysUntilDue: status.daysUntilDue,
+      petRank: toy.petId === null ? -1 : (petIndex.get(toy.petId) ?? -1),
+      item: {
+        key: `toy:${toy.id}:${today}`,
+        kind: "toy_clean",
+        petId: toy.petId,
+        dayKey: today,
+        title: `該洗 ${toy.name} 了`,
+        toyId: toy.id,
+        subtitle: lastCleanedText(status),
+        done: false,
+        overdue: false,
+        editable: true,
+        ...(status.daysUntilDue < 0 ? { tone: "warn" as const } : {}),
+      },
+    });
+  }
+  return rows.sort((a, b) => a.daysUntilDue - b.daysUntilDue || a.petRank - b.petRank).map((r) => r.item);
+}
+
 export function buildTodos(input: BuildTodosInput): TodoItem[] {
   const { schedules, pets, records, days, today, lastBackupAt } = input;
   const petIndex = new Map(pets.map((p, i) => [p.id, i]));
@@ -132,6 +165,7 @@ export function buildTodos(input: BuildTodosInput): TodoItem[] {
         items.push({ key: `backup:${day}`, kind: "backup", petId: null, dayKey: day, title: status.message, done: false, overdue: false, editable: false, tone: status.level });
       }
       items.push(...restockRows(input, petIndex));
+      items.push(...toyCleanRows(input, petIndex));
     }
     for (const s of schedules) {
       if (!petIndex.has(s.petId)) continue;
@@ -157,13 +191,13 @@ export function buildTodos(input: BuildTodosInput): TodoItem[] {
   }
 
   // Array.prototype.sort is stable: rows that tie keep insertion order
-  // (anniversaries: birthday, homecoming, custom; schedules: repo order; restock: days left).
+  // (anniversaries: birthday, homecoming, custom; schedules: repo order; restock: days left; toy_clean: most overdue first).
   return items.sort(
     (a, b) =>
       a.dayKey.localeCompare(b.dayKey) ||
       KIND_RANK[a.kind] - KIND_RANK[b.kind] ||
       (a.time ?? "").localeCompare(b.time ?? "") ||
-      (a.kind === "restock" ? 0 : (petIndex.get(a.petId ?? "") ?? -1) - (petIndex.get(b.petId ?? "") ?? -1)),
+      (a.kind === "restock" || a.kind === "toy_clean" ? 0 : (petIndex.get(a.petId ?? "") ?? -1) - (petIndex.get(b.petId ?? "") ?? -1)),
   );
 }
 

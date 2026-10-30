@@ -1,4 +1,4 @@
-import { Cake, ShoppingCart, TriangleAlert } from "lucide-react";
+import { Cake, Droplets, ShoppingCart, TriangleAlert } from "lucide-react";
 import { useRef, useState } from "react";
 import { Link } from "react-router";
 import { toast } from "sonner";
@@ -9,6 +9,7 @@ import { useRecordSheet } from "@/components/record/RecordSheetProvider";
 import { Checkbox } from "@/components/ui/checkbox";
 import { recordRepo } from "@/data/repos/recordRepo";
 import { todoRepo } from "@/data/repos/todoRepo";
+import { toyRepo } from "@/data/repos/toyRepo";
 import { estimateInventory, linkedPetIds } from "@/domain/inventory/estimate";
 import { ALL_PETS } from "@/domain/pet";
 import { fromDayKey } from "@/domain/time";
@@ -38,10 +39,22 @@ export function TodoList({ days, selection, showOverdueGroup }: TodoListProps) {
   const [restockItem, setRestockItem] = useState<TodoItem | null>(null);
   const tickedHere = useRef<Set<string>>(new Set());
   if (loading) return null;
+  const today = days[days.length - 1];
 
   const toggle: Toggle = async (item, checked) => {
     if (item.kind === "restock") {
       if (checked) setRestockItem(item);
+      return;
+    }
+    if (item.kind === "toy_clean") {
+      if (!checked || !item.toyId) return;
+      try {
+        await toyRepo.markCleaned(item.toyId, today);
+        toast.success("已記清洗");
+      } catch (err) {
+        console.error(err);
+        toast.error("沒記成");
+      }
       return;
     }
     const schedule = schedules.find((s) => s.id === item.scheduleId);
@@ -95,7 +108,6 @@ export function TodoList({ days, selection, showOverdueGroup }: TodoListProps) {
   // Home mode groups by day: 逾期 keeps only unfinished schedule rows (or ones just ticked this
   // mount, so they stay in place struck through instead of jumping away). Anniversaries never
   // show on a past day; they only appear on their own day (the calendar's job).
-  const today = days[days.length - 1];
   const past = items.filter((i) => i.dayKey < today && i.kind === "schedule" && (!i.done || tickedHere.current.has(i.key)));
   const current = items.filter((i) => i.dayKey >= today);
   const homeEmpty = showOverdueGroup && past.length === 0 && current.length === 0;
@@ -229,6 +241,19 @@ function Row({ item, detail, showDate, onToggle, onOpen }: { item: TodoItem; det
         <span className="min-w-0 flex-1 text-sm">
           <span className="block">{item.title}</span>
           {item.subtitle && <span className="block text-xs text-muted-foreground">{item.subtitle}</span>}
+        </span>
+      </li>
+    );
+  }
+  if (item.kind === "toy_clean") {
+    const sub = item.tone === "warn" ? "text-destructive" : "text-muted-foreground";
+    return (
+      <li className="flex min-h-12 items-center gap-3 border-b border-border px-4 last:border-b-0">
+        <Checkbox aria-label={item.title} checked={false} onCheckedChange={(checked) => void onToggle(item, checked)} className="size-5" />
+        <Droplets size={20} aria-hidden="true" className="shrink-0 text-primary" />
+        <span className="min-w-0 flex-1 text-sm">
+          <span className="block">{item.title}</span>
+          {item.subtitle && <span className={`block text-xs ${sub}`}>{item.subtitle}</span>}
         </span>
       </li>
     );
