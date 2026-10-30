@@ -8,16 +8,19 @@ export const SWEEP_DELETE_AFTER_MS = 7 * 24 * 60 * 60 * 1000;
 /** KV's free tier allows 1,000 deletes a day; one run stays well under it. */
 export const SWEEP_DELETE_LIMIT = 200;
 
-// Live references of one household: photoIds of records and photoId of pets that are not soft-deleted.
-// Both branches filter NULL explicitly (a photoIds array may hold a JSON null), because a single NULL
+// Live references of one household: photoIds of records, photoId of pets and photoId of toys that are not soft-deleted.
+// Every branch filters NULL explicitly (a photoIds array may hold a JSON null), because a single NULL
 // would make NOT IN match nothing and the household's orphans would never be marked.
-// Binds: household_id twice.
+// Binds: household_id three times.
 const REFERENCED = `
   SELECT je.value FROM sync_rows sr, json_each(json_extract(sr.data, '$.photoIds')) je
    WHERE sr.household_id = ? AND sr.table_name = 'records' AND sr.deleted_at IS NULL AND je.value IS NOT NULL
   UNION
   SELECT json_extract(sr.data, '$.photoId') FROM sync_rows sr
-   WHERE sr.household_id = ? AND sr.table_name = 'pets' AND sr.deleted_at IS NULL AND json_extract(sr.data, '$.photoId') IS NOT NULL`;
+   WHERE sr.household_id = ? AND sr.table_name = 'pets' AND sr.deleted_at IS NULL AND json_extract(sr.data, '$.photoId') IS NOT NULL
+  UNION
+  SELECT json_extract(sr.data, '$.photoId') FROM sync_rows sr
+   WHERE sr.household_id = ? AND sr.table_name = 'toys' AND sr.deleted_at IS NULL AND json_extract(sr.data, '$.photoId') IS NOT NULL`;
 
 const REVIVE_REFERENCED = `
   UPDATE photos SET deleted_at = NULL
@@ -52,8 +55,8 @@ export async function sweepPhotos(
   let revived = 0;
   for (const h of households) {
     // A record that arrived after the mark rescues its photo.
-    revived += (await db.prepare(REVIVE_REFERENCED).bind(h.id, h.id, h.id).run()).meta.changes;
-    marked += (await db.prepare(MARK_ORPHANS).bind(at, h.id, cutoff, h.id, h.id).run()).meta.changes;
+    revived += (await db.prepare(REVIVE_REFERENCED).bind(h.id, h.id, h.id, h.id).run()).meta.changes;
+    marked += (await db.prepare(MARK_ORPHANS).bind(at, h.id, cutoff, h.id, h.id, h.id).run()).meta.changes;
   }
   marked += (await db.prepare(MARK_ORPHAN_HOUSEHOLDS).bind(at).run()).meta.changes;
 

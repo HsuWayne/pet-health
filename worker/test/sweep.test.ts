@@ -45,15 +45,21 @@ describe("sweepPhotos", () => {
     await photo("on-deleted-record", OLD);
     await photo("orphan-old", OLD);
     await photo("orphan-fresh", FRESH);
+    await photo("on-toy", OLD);
+    await photo("on-deleted-toy", OLD);
     await syncRow("pets", "p1", { id: "p1", photoId: "avatar" });
+    await syncRow("toys", "t1", { id: "t1", photoId: "on-toy", archivedAt: OLD });
+    await syncRow("toys", "t2", { id: "t2", photoId: "on-deleted-toy" }, OLD);
     await syncRow("pets", "p2", { id: "p2" }); // no photoId: must not poison the NOT IN list with NULL
     await syncRow("records", "r1", { id: "r1", photoIds: ["attached"] });
     await syncRow("records", "r2", { id: "r2", photoIds: ["on-deleted-record"] }, OLD);
     await syncRow("records", "r3", { id: "r3" }); // legacy row without photoIds
 
     // run 1: mark only, nothing is deleted inside the grace
-    expect(await sweepPhotos(t.env, NOW)).toEqual({ marked: 2, revived: 0, deleted: 0 });
+    expect(await sweepPhotos(t.env, NOW)).toEqual({ marked: 3, revived: 0, deleted: 0 });
     expect(await deletedAtOf("on-deleted-record")).toBe(NOW.toISOString());
+    expect(await deletedAtOf("on-deleted-toy")).toBe(NOW.toISOString());
+    expect(await deletedAtOf("on-toy")).toBeNull();
     expect(await deletedAtOf("orphan-old")).toBe(NOW.toISOString());
     expect(await kvValue("orphan-old")).not.toBeNull();
     expect(await deletedAtOf("avatar")).toBeNull();
@@ -62,8 +68,9 @@ describe("sweepPhotos", () => {
 
     // run 2, eight days later: the marked rows go, row and KV value
     const second = await sweepPhotos(t.env, LATER);
-    expect(second.deleted).toBe(2);
+    expect(second.deleted).toBe(3);
     expect(second.revived).toBe(0);
+    expect(await kvValue("on-toy")).not.toBeNull();
     expect(await deletedAtOf("on-deleted-record")).toBeUndefined();
     expect(await deletedAtOf("orphan-old")).toBeUndefined();
     expect(await kvValue("orphan-old")).toBeNull();
@@ -75,6 +82,16 @@ describe("sweepPhotos", () => {
     expect(second.marked).toBe(1);
     expect(await deletedAtOf("orphan-fresh")).toBe(LATER.toISOString());
     expect(await kvValue("orphan-fresh")).not.toBeNull();
+  });
+
+  it("a toy photo is referenced until the toy is soft-deleted", async () => {
+    const h = await household("ben");
+    await photo("toy-photo", OLD, h);
+    await syncRow("toys", "toy", { id: "toy", photoId: "toy-photo", archivedAt: OLD }, null, h);
+    expect((await sweepPhotos(t.env, NOW)).marked).toBe(0);
+    await t.db.prepare("UPDATE sync_rows SET deleted_at = ? WHERE household_id = ? AND table_name = 'toys' AND id = 'toy'").bind(OLD, h).run();
+    expect((await sweepPhotos(t.env, NOW)).marked).toBe(1);
+    expect(await deletedAtOf("toy-photo", h)).toBe(NOW.toISOString());
   });
 
   it("revives a marked photo that a record pushed later references, and never deletes it", async () => {

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { referencedPhotoIds } from "@/domain/photoRefs";
-import type { Pet, PetRecord } from "@/data/types";
+import type { Pet, PetRecord, Toy } from "@/data/types";
 
 describe("referencedPhotoIds", () => {
   it("returns only live references: pet avatars and active record photos", () => {
@@ -36,9 +36,15 @@ describe("referencedPhotoIds", () => {
         deletedAt: "2026-09-17T00:00:00.000Z",
       },
     ];
+    const toys: Toy[] = [
+      { id: "t1", name: "A", category: "ball", petId: null, favorite: false, cleanings: [], photoId: "d", archivedAt: now, createdAt: now, updatedAt: now, dirty: 0 },
+      { id: "t2", name: "B", category: "ball", petId: "p1", favorite: false, cleanings: [], photoId: "e", deletedAt: now, createdAt: now, updatedAt: now, dirty: 0 },
+      { id: "t3", name: "C", category: "ball", petId: "p1", favorite: false, cleanings: [], createdAt: now, updatedAt: now, dirty: 0 },
+    ];
 
-    const result = referencedPhotoIds(pets, records);
+    const result = referencedPhotoIds(pets, records, toys);
 
-    expect(result).toEqual(new Set(["a", "b"]));
+    // archived toys count, soft-deleted ones do not, toys without a photo are skipped
+    expect(result).toEqual(new Set(["a", "b", "d"]));
   });
 });

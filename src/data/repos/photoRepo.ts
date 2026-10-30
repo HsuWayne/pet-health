@@ -52,14 +52,14 @@ export const photoRepo = {
   countDirty(): Promise<number> {
     return db.photos.where("dirty").equals(1).count();
   },
-  /** Dirty photos a pet or a live record references (what the engine uploads), primary-key order. */
+  /** Dirty photos a pet, a live record or a live toy references (what the engine uploads), primary-key order. */
   async listPending(limit: number): Promise<Photo[]> {
-    const referenced = referencedPhotoIds(await db.pets.toArray(), await db.records.toArray());
+    const referenced = referencedPhotoIds(await db.pets.toArray(), await db.records.toArray(), await db.toys.toArray());
     const rows = (await db.photos.where("dirty").equals(1).filter((p) => referenced.has(p.id)).limit(limit).toArray()) as unknown as StoredPhoto[];
     return rows.map(toPhoto);
   },
   async countPending(): Promise<number> {
-    const referenced = referencedPhotoIds(await db.pets.toArray(), await db.records.toArray());
+    const referenced = referencedPhotoIds(await db.pets.toArray(), await db.records.toArray(), await db.toys.toArray());
     return db.photos.where("dirty").equals(1).filter((p) => referenced.has(p.id)).count();
   },
   async markUploaded(id: string): Promise<void> {
@@ -76,12 +76,12 @@ export const photoRepo = {
     return stored as unknown as Photo;
   },
   /**
-   * Delete photos no pet avatar and no live record points at. Only rows older than
+   * Delete photos no pet avatar, no live record and no live toy points at. Only rows older than
    * `olderThanMs` go, so a photo picked in a form that is still open survives.
    */
   async sweepOrphans(olderThanMs = 3_600_000): Promise<number> {
-    const [pets, records, ids] = await Promise.all([db.pets.toArray(), db.records.toArray(), db.photos.toCollection().primaryKeys()]);
-    const referenced = referencedPhotoIds(pets, records);
+    const [pets, records, toys, ids] = await Promise.all([db.pets.toArray(), db.records.toArray(), db.toys.toArray(), db.photos.toCollection().primaryKeys()]);
+    const referenced = referencedPhotoIds(pets, records, toys);
     const cutoff = Date.now() - olderThanMs;
     const orphans: string[] = [];
     for (const id of ids as string[]) {

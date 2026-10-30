@@ -25,7 +25,7 @@ export const backupRepo = {
       db.inventory.toArray(),
       db.toys.toArray(),
     ]);
-    const referenced = referencedPhotoIds(pets, records);
+    const referenced = referencedPhotoIds(pets, records, toys);
     const kept = allPhotos.filter((p) => referenced.has(p.id));
     const photos = new Map<string, Uint8Array>();
     for (const p of kept) photos.set(p.id, new Uint8Array(await p.blob.arrayBuffer()));
