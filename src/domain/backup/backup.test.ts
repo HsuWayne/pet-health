@@ -18,6 +18,7 @@ const data: BackupData = {
   settings: [{ key: "currentPetId", value: "p1" }],
   schedules: [],
   inventory: [],
+  toys: [],
 };
 const photos = new Map([["ph1", new Uint8Array([1, 2, 3])]]);
 const schemas = { water: z.object({ amountMl: z.int().min(1) }) };
@@ -32,7 +33,7 @@ describe("backup pack/unpack", () => {
     const files = unzipSync(zip);
     expect(Object.keys(files).sort()).toEqual(["data.json", "manifest.json", "photos/ph1.jpg"]);
     const manifest = JSON.parse(strFromU8(files["manifest.json"]));
-    expect(manifest).toEqual({ app: "pet-health", schemaVersion: 2, exportedAt: now, counts: { pets: 1, records: 2, photos: 1, schedules: 0, inventory: 0 } });
+    expect(manifest).toEqual({ app: "pet-health", schemaVersion: 2, exportedAt: now, counts: { pets: 1, records: 2, photos: 1, schedules: 0, inventory: 0, toys: 0 } });
 
     const result = unpackBackup(zip, schemas, 2);
     expect(result.ok).toBe(true);
@@ -218,6 +219,23 @@ describe("backup pack/unpack", () => {
 
     const longName: BackupData = { ...good, inventory: [{ ...item, name: "a".repeat(41) }] };
     expect(unpackBackup(packBackup(longName, photos, now, 7), schemas, 7).ok).toBe(false);
+  });
+
+  it("round-trips toys, accepts a shared toy and rejects a toy of a pet that is not in the backup", () => {
+    const toy = { id: "t1", name: "繩結球", category: "rope" as const, petId: "p1", favorite: true, cleaningIntervalDays: 7, cleanings: ["2026-10-20", "2026-10-10"], createdAt: now, updatedAt: now };
+    const good: BackupData = { ...data, toys: [toy, { ...toy, id: "t2", petId: null, cleaningIntervalDays: undefined }] };
+    const result = unpackBackup(packBackup(good, photos, now, 8), schemas, 8);
+    expect(result.ok).toBe(true);
+    if (result.ok) {
+      expect(result.bundle.data.toys).toEqual(good.toys);
+      expect(result.bundle.manifest.counts.toys).toBe(2);
+    }
+    const orphan: BackupData = { ...good, toys: [{ ...toy, petId: "nope" }] };
+    const r2 = unpackBackup(packBackup(orphan, photos, now, 8), schemas, 8);
+    expect(r2.ok).toBe(false);
+    if (!r2.ok) expect(r2.errors).toContain("toys[0] (繩結球): 找不到寵物 nope");
+    const dup: BackupData = { ...good, toys: [{ ...toy, cleanings: ["2026-10-20", "2026-10-20"] }] };
+    expect(unpackBackup(packBackup(dup, photos, now, 8), schemas, 8).ok).toBe(false);
   });
 });
 

@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { db } from "@/data/db";
 import { inventoryRepo } from "@/data/repos/inventoryRepo";
+import { toyRepo } from "@/data/repos/toyRepo";
 import { petRepo } from "@/data/repos/petRepo";
 import { photoRepo } from "@/data/repos/photoRepo";
 import { recordRepo } from "@/data/repos/recordRepo";
@@ -27,17 +28,18 @@ function serverPet(id: string, updatedAt: string, rev: number, extra: Record<str
 
 describe("syncRepo", () => {
   beforeEach(async () => {
-    await Promise.all([db.pets.clear(), db.records.clear(), db.schedules.clear(), db.inventory.clear(), db.photos.clear(), db.settings.clear()]);
+    await Promise.all([db.pets.clear(), db.records.clear(), db.schedules.clear(), db.inventory.clear(), db.toys.clear(), db.photos.clear(), db.settings.clear()]);
   });
 
-  it("counts and collects dirty rows across the four tables, stripping dirty/rev", async () => {
+  it("counts and collects dirty rows across the five tables, stripping dirty/rev", async () => {
     const pet = await newPet();
     await newRecord(pet.id);
     const s = await scheduleRepo.add({ petId: pet.id, recordType: "medication", title: "藥", rule: { kind: "daily", times: ["08:00"] }, alertMinutesBefore: 0, active: true, startDate: "2026-09-01" });
     await inventoryRepo.add({ name: "飼料", unit: "g", packageSize: 2000, links: [{ scheduleId: s.id, qtyPerEvent: 50 }], stockQty: 100, stockAt: "2026-10-01", leadDays: 3, expenseCategory: "food" });
-    expect(await syncRepo.countDirty()).toBe(4);
+    await toyRepo.add({ name: "繩結球", category: "rope", petId: null, favorite: false, cleanings: [] });
+    expect(await syncRepo.countDirty()).toBe(5);
     const rows = await syncRepo.collectDirty(10);
-    expect(rows.map((r) => r.table)).toEqual(["pets", "records", "schedules", "inventory"]);
+    expect(rows.map((r) => r.table)).toEqual(["pets", "records", "schedules", "inventory", "toys"]);
     expect(rows[0]).toMatchObject({ id: pet.id, updatedAt: pet.updatedAt });
     expect(rows[0].data).not.toHaveProperty("dirty");
     expect(rows[0].data).toMatchObject({ name: "小黑" });
@@ -49,6 +51,12 @@ describe("syncRepo", () => {
     const row: ServerRow = { table: "inventory", id: "i1", rev: 5, updatedAt: t1, data: { id: "i1", name: "遠端飼料", unit: "g", packageSize: 1, links: [], stockQty: 0, stockAt: "2026-10-01", leadDays: 3, expenseCategory: "food", createdAt: t0, updatedAt: t1 } };
     await syncRepo.applyPulled([row], 5);
     expect(await db.inventory.get("i1")).toMatchObject({ name: "遠端飼料", dirty: 0, rev: 5 });
+  });
+
+  it("applyPulled writes a toys row clean with its rev", async () => {
+    const row: ServerRow = { table: "toys", id: "t1", rev: 6, updatedAt: t1, data: { id: "t1", name: "遠端玩具", category: "ball", petId: null, favorite: true, cleanings: ["2026-10-20"], createdAt: t0, updatedAt: t1 } };
+    await syncRepo.applyPulled([row], 6);
+    expect(await db.toys.get("t1")).toMatchObject({ name: "遠端玩具", petId: null, dirty: 0, rev: 6 });
   });
 
   it("markClean clears dirty and stores rev, but keeps a row edited in flight dirty", async () => {
@@ -116,6 +124,7 @@ describe("syncRepo", () => {
     const pet = await newPet();
     await newRecord(pet.id);
     await inventoryRepo.add({ name: "飼料", unit: "g", packageSize: 1, links: [], stockQty: 0, stockAt: "2026-10-01", leadDays: 3, expenseCategory: "food" });
+    await toyRepo.add({ name: "A", category: "other", petId: null, favorite: false, cleanings: [] });
     await settingsRepo.set(SETTING_KEYS.account, { user: { id: "u" } });
     await settingsRepo.set(SETTING_KEYS.currentPetId, pet.id);
     await settingsRepo.set(SETTING_KEYS.syncCursor, 9);
@@ -124,6 +133,7 @@ describe("syncRepo", () => {
     expect(await db.pets.count()).toBe(0);
     expect(await db.records.count()).toBe(0);
     expect(await db.inventory.count()).toBe(0);
+    expect(await db.toys.count()).toBe(0);
     expect(await settingsRepo.get(SETTING_KEYS.currentPetId, null)).toBeNull();
     expect(await syncRepo.getCursor()).toBe(0);
     expect(await syncRepo.getSyncHouseholdId()).toBeNull();

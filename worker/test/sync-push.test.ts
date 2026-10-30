@@ -185,4 +185,12 @@ describe("POST /api/sync/push", () => {
     const stored = await t.db.prepare("SELECT data FROM sync_rows WHERE table_name = 'inventory' AND id = 'i1'").first<{ data: string }>();
     expect(JSON.parse(stored!.data)).toMatchObject({ name: "飼料" });
   });
+
+  it("stores a toys row like any other table", async () => {
+    const { status, body } = await push([row("toys", "t1", t1, { name: "繩結球", petId: null, cleanings: ["2026-10-20"] })]);
+    expect(status).toBe(200);
+    expect(body.accepted).toHaveLength(1);
+    const stored = await t.db.prepare("SELECT data FROM sync_rows WHERE table_name = 'toys' AND id = 't1'").first<{ data: string }>();
+    expect(JSON.parse(stored!.data)).toMatchObject({ name: "繩結球", petId: null });
+  });
 });
